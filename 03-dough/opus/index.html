@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>揉面团 · Dough</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#3b2414;touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-action:none}
+  canvas.over{cursor:grab}
+  canvas.grabbing{cursor:grabbing}
+  #ui{position:fixed;left:0;right:0;top:0;padding:14px 18px;display:flex;justify-content:space-between;
+    align-items:flex-start;pointer-events:none;color:#f7e8d0;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+  #title{font-size:18px;font-weight:600;letter-spacing:3px;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+  #hint{font-size:13px;line-height:1.75;margin-top:6px;opacity:.88;text-shadow:0 1px 2px rgba(0,0,0,.7);transition:opacity 1.5s}
+  #hint b{color:#ffd99a;font-weight:600}
+  #right{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  #reset{pointer-events:auto;border:0;border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer;
+    background:rgba(255,240,215,.92);color:#5a3820;box-shadow:0 2px 10px rgba(0,0,0,.35);font-family:inherit}
+  #reset:active{transform:scale(.96)}
+  #count{font-size:13px;opacity:.85;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+  #toast{position:fixed;left:50%;bottom:9%;transform:translate(-50%,10px);padding:8px 18px;border-radius:999px;
+    background:rgba(40,22,10,.6);color:#ffe9c6;font-size:15px;opacity:0;transition:opacity .35s,transform .35s;
+    pointer-events:none;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:1px}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div>
+    <div id="title">揉 面 团</div>
+    <div id="hint">
+      <b>按住拖动</b>：拉长、捏形状<br>
+      <b>按住不动</b>：慢慢压扁（右键/Shift 直接按压）<br>
+      <b>拖动中松手</b>：甩出去<br>
+      <b>拉太长</b>会断开，把两团<b>推到一起</b>就揉回一团
+    </div>
+  </div>
+  <div id="right">
+    <button id="reset">重新揉一团</button>
+    <div id="count"></div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+'use strict';
+// SIM-START
+function createDough() {
+  const MAXN = 640, MAXNB = 40, STEP = 1 / 120;
+  const X = new Float64Array(MAXN), Y = new Float64Array(MAXN), PX = new Float64Array(MAXN), PY = new Float64Array(MAXN);
+  const VX = new Float64Array(MAXN), VY = new Float64Array(MAXN);
+  const TH = new Float64Array(MAXN), TH0 = new Float64Array(MAXN);       // local thickness (1 = normal, <1 = pressed flat)
+  const GW = new Float64Array(MAXN), GOX = new Float64Array(MAXN), GOY = new Float64Array(MAXN);
+  const GP = new Int32Array(MAXN).fill(-1), LAB = new Int32Array(MAXN), PAR = new Int32Array(MAXN);
+  const PRESSED = new Uint8Array(MAXN), CELL = new Int32Array(MAXN);
+  const NB = new Int32Array(MAXN * MAXNB), NBC = new Int32Array(MAXN);
+  const CVX = new Float64Array(MAXN), CVY = new Float64Array(MAXN), CFX = new Float64Array(MAXN), CFY = new Float64Array(MAXN);
+  const CN = new Int32Array(MAXN), CX = new Float64Array(MAXN), CY = new Float64Array(MAXN), CR = new Float64Array(MAXN), CT = new Int32Array(MAXN);
+  const ROOTMAP = new Int32Array(MAXN);
+  const SXX = new Float64Array(MAXN), SYY = new Float64Array(MAXN), SXY = new Float64Array(MAXN), CUX = new Float64Array(MAXN), CUY = new Float64Array(MAXN), CEL = new Float64Array(MAXN), PMIN = new Float64Array(MAXN), PMAX = new Float64Array(MAXN), CBRK = new Float64Array(MAXN), CSR = new Float64Array(MAXN);
+  const HIST = new Int32Array(256), CH = new Uint8Array(MAXN);
+  const springs = new Map();
+  let cellStart = new Int32Array(2), cellCur = new Int32Array(2), cellItems = new Int32Array(MAXN), gnx = 1, gny = 1;
+
+  const P = {
+    kp: 0.08,        // pressure stiffness
+    kn: 0.25,        // near-pressure (anti clumping)
+    cohMax: 0.12,    // max cohesion (negative pressure)
+    kS: 0.08,        // spring stiffness
+    yieldR: 0.12,    // elastic range of springs before plastic flow
+    plastic: 1.2,    // plastic flow rate (1/s)
+    creep: 1.0,      // slow viscous creep of rest lengths (1/s) -> dough never holds stress forever
+    visc: 0.16,      // viscous damping between neighbours
+    drag: 1.6,       // table drag (1/s)
+    mu: 20,          // table coulomb friction (d / s^2)
+    tearStart: 2.5,  // length / diameter at which a stretched rope starts to weaken
+    tearLen: 2.5,    // length / diameter at which it snaps at its thinnest point
+    neck: 14,        // pull toward the long axis of a stretched lump (1/s^2)
+    round: 18,       // slow shape recovery toward a round lump (1/s^2)
+    roundMax: 60,    // (d / s^2)
+    recover: 0.55,   // pressed thickness recovery (1/s)
+    grip: 0.6,
+    crumbA: 40,
+    breakCool: 0.45,
+    hRatio: 2.4
+  };
+  const S = {
+    N: 0, W: 800, H: 600, d: 12, h: 24, rho0: 3, R0: 100, acc: 0, cool: 0, nClusters: 1, nBig: 1, bigMin: 12,
+    pointers: new Map(), slots: [], events: [], time: 0,
+    X, Y, TH, VX, VY, LAB, CN, CX, CY, CR, GP, GW, springs, P, MAXN
+  };
+
+  function setupGrid() {
+    gnx = Math.ceil(S.W / S.h) + 2; gny = Math.ceil(S.H / S.h) + 2;
+    cellStart = new Int32Array(gnx * gny + 1); cellCur = new Int32Array(gnx * gny + 1);
+  }
+
+  function buildNeighbors() {
+    const N = S.N, h = S.h, h2 = h * h, inv = 1 / h;
+    cellStart.fill(0);
+    for (let i = 0; i < N; i++) {
+      let cx = (X[i] * inv) | 0, cy = (Y[i] * inv) | 0;
+      if (cx < 0) cx = 0; else if (cx >= gnx) cx = gnx - 1;
+      if (cy < 0) cy = 0; else if (cy >= gny) cy = gny - 1;
+      const c = cy * gnx + cx; CELL[i] = c; cellStart[c + 1]++;
+    }
+    const nc = gnx * gny;
+    for (let c = 0; c < nc; c++) cellStart[c + 1] += cellStart[c];
+    cellCur.set(cellStart);
+    for (let i = 0; i < N; i++) cellItems[cellCur[CELL[i]]++] = i;
+    for (let i = 0; i < N; i++) {
+      const c = CELL[i], cx = c % gnx, cy = (c / gnx) | 0;
+      let cnt = 0; const base = i * MAXNB; const xi = X[i], yi = Y[i];
+      for (let yy = cy - 1; yy <= cy + 1; yy++) {
+        if (yy < 0 || yy >= gny) continue;
+        for (let xx = cx - 1; xx <= cx + 1; xx++) {
+          if (xx < 0 || xx >= gnx) continue;
+          const cc = yy * gnx + xx;
+          for (let k = cellStart[cc], e = cellStart[cc + 1]; k < e; k++) {
+            const j = cellItems[k]; if (j === i) continue;
+            const dx = X[j] - xi, dy = Y[j] - yi;
+            if (dx * dx + dy * dy < h2 && cnt < MAXNB) NB[base + cnt++] = j;
+          }
+        }
+      }
+      NBC[i] = cnt;
+    }
+  }
+
+  function createSprings(allowCross) {
+    const N = S.N, h = S.h, h2 = h * h, dmin = S.d * 0.5;
+    for (let i = 0; i < N; i++) {
+      const base = i * MAXNB;
+      for (let k = 0; k < NBC[i]; k++) {
+        const j = NB[base + k]; if (j < i) continue;
+        if (!allowCross && LAB[i] !== LAB[j]) continue;
+        const key = i * MAXN + j;
+        if (springs.has(key)) continue;
+        const dx = X[j] - X[i], dy = Y[j] - Y[i], r2 = dx * dx + dy * dy;
+        const lim = Math.min(CBRK[LAB[i]], CBRK[LAB[j]]) * 0.9;
+        if (r2 < lim * lim) springs.set(key, Math.max(Math.sqrt(r2), dmin));
+      }
+    }
+  }
+
+  function find(i) { while (PAR[i] !== i) { PAR[i] = PAR[PAR[i]]; i = PAR[i]; } return i; }
+
+  function label() {
+    const N = S.N;
+    for (let i = 0; i < N; i++) PAR[i] = i;
+    for (const key of springs.keys()) {
+      const i = (key / MAXN) | 0, j = key - i * MAXN;
+      const a = find(i), b = find(j); if (a !== b) PAR[a] = b;
+    }
+    ROOTMAP.fill(-1, 0, N);
+    let m = 0;
+    for (let i = 0; i < N; i++) {
+      const r = find(i);
+      if (ROOTMAP[r] < 0) { ROOTMAP[r] = m; CN[m] = 0; CX[m] = 0; CY[m] = 0; CVX[m] = 0; CVY[m] = 0; m++; }
+      const l = ROOTMAP[r]; LAB[i] = l; CN[l]++; CX[l] += X[i]; CY[l] += Y[i]; CVX[l] += VX[i]; CVY[l] += VY[i];
+    }
+    let nBig = 0;
+    for (let c = 0; c < m; c++) {
+      CX[c] /= CN[c]; CY[c] /= CN[c]; CVX[c] /= CN[c]; CVY[c] /= CN[c];
+      SXX[c] = SYY[c] = SXY[c] = 0; CH[c] = 0; if (CN[c] >= S.bigMin) nBig++;
+    }
+    for (let i = 0; i < N; i++) {
+      const l = LAB[i], dx = X[i] - CX[l], dy = Y[i] - CY[l];
+      SXX[l] += dx * dx; SYY[l] += dy * dy; SXY[l] += dx * dy;
+      if (GP[i] >= 0) CH[l] = 1;
+    }
+    for (let c = 0; c < m; c++) {
+      const a = SXX[c] / CN[c], b = SYY[c] / CN[c], e = SXY[c] / CN[c];
+      // radius of the disk with the same second moment as the cluster
+      CR[c] = Math.sqrt(2 * (a + b));
+      // principal axis + elongation (for necking of stretched dough)
+      const tr = a + b, det = a * b - e * e, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+      const l1 = tr / 2 + disc, l2 = Math.max(1e-6, tr / 2 - disc);
+      const ang = 0.5 * Math.atan2(2 * e, a - b);
+      CUX[c] = Math.cos(ang); CUY[c] = Math.sin(ang); CEL[c] = Math.sqrt(l1 / l2);
+      PMIN[c] = 1e18; PMAX[c] = -1e18;
+    }
+    for (let i = 0; i < N; i++) {
+      const l = LAB[i], pr = (X[i] - CX[l]) * CUX[l] + (Y[i] - CY[l]) * CUY[l];
+      if (pr < PMIN[l]) PMIN[l] = pr; if (pr > PMAX[l]) PMAX[l] = pr;
+    }
+    // over-stretched lumps get weaker: the thinnest part of the rope gives way
+    for (let c = 0; c < m; c++) {
+      const req = S.d * Math.sqrt(CN[c] * 0.2757);
+      const sr = (PMAX[c] - PMIN[c]) / (2 * req);
+      let w = (sr - P.tearStart) / 0.6; w = w < 0 ? 0 : w > 1 ? 1 : w;
+      CBRK[c] = S.h * (1 - 0.3 * w);
+      CSR[c] = sr;
+    }
+    for (let c = 0; c < m; c++) {
+      CT[c] = -1;
+      if (CN[c] >= S.bigMin) continue;
+      let best = 1e18;
+      for (let t = 0; t < m; t++) {
+        if (CN[t] < S.bigMin) continue;
+        const dx = CX[t] - CX[c], dy = CY[t] - CY[c], r2 = dx * dx + dy * dy;
+        if (r2 < best) { best = r2; CT[c] = t; }
+      }
+    }
+    if (S.N > 0) {
+      if (nBig > S.nBig) { S.events.push('split'); S.cool = P.breakCool; }
+      else if (nBig < S.nBig) S.events.push('merge');
+    }
+    S.nBig = nBig; S.nClusters = m;
+  }
+
+  // a rope pulled far too long gives way at its thinnest point
+  function tearCheck() {
+    let cut = false;
+    const m = S.nClusters, d = S.d;
+    for (let c = 0; c < m; c++) {
+      if (CSR[c] < P.tearLen || CN[c] < 2 * S.bigMin) continue;
+      const len = PMAX[c] - PMIN[c], nb = Math.min(255, Math.max(4, Math.floor(len / d)));
+      const bw = len / nb; HIST.fill(0, 0, nb);
+      for (let i = 0; i < S.N; i++) {
+        if (LAB[i] !== c) continue;
+        let b = Math.floor(((X[i] - CX[c]) * CUX[c] + (Y[i] - CY[c]) * CUY[c] - PMIN[c]) / bw);
+        if (b < 0) b = 0; else if (b >= nb) b = nb - 1;
+        HIST[b]++;
+      }
+      let best = -1, bc = 1e9;
+      const b0 = Math.floor(nb * 0.22), b1 = Math.ceil(nb * 0.78);
+      for (let b = b0; b < b1; b++) {
+        const v = HIST[b] + 0.5 * ((b > 0 ? HIST[b - 1] : 0) + (b < nb - 1 ? HIST[b + 1] : 0));
+        if (v < bc) { bc = v; best = b; }
+      }
+      if (best < 0) continue;
+      const pc = PMIN[c] + (best + 0.5) * bw;
+      for (const key of springs.keys()) {
+        const i = (key / MAXN) | 0, j = key - i * MAXN;
+        if (LAB[i] !== c) continue;
+        const pi = (X[i] - CX[c]) * CUX[c] + (Y[i] - CY[c]) * CUY[c] - pc;
+        const pj = (X[j] - CX[c]) * CUX[c] + (Y[j] - CY[c]) * CUY[c] - pc;
+        if ((pi < 0) !== (pj < 0)) springs.delete(key);
+      }
+      // nudge the two ends apart a touch so the snap reads clearly
+      for (let i = 0; i < S.N; i++) {
+        if (LAB[i] !== c) continue;
+        const pr = (X[i] - CX[c]) * CUX[c] + (Y[i] - CY[c]) * CUY[c] - pc;
+        if (Math.abs(pr) < 2 * d) { const sg = pr < 0 ? -1 : 1; VX[i] += sg * CUX[c] * 4 * d; VY[i] += sg * CUY[c] * 4 * d; }
+      }
+      cut = true;
+    }
+    if (cut) { S.cool = P.breakCool; label(); }
+  }
+
+  function reset(W, H) {
+    S.W = W; S.H = H;
+    S.R0 = Math.max(58, Math.min(140, Math.min(W, H) * 0.17));
+    const targetN = 300;
+    S.d = S.R0 * Math.sqrt(2 * Math.PI / (Math.sqrt(3) * targetN));
+    S.h = P.hRatio * S.d;
+    const d = S.d, h = S.h;
+    springs.clear(); S.pointers.clear(); S.slots.length = 0; S.events.length = 0;
+    const cx = W / 2, cy = H / 2, ax = S.R0 * 1.12, ay = S.R0 * 0.9;
+    let n = 0; const rowH = d * Math.sqrt(3) / 2;
+    for (let r = -40; r <= 40 && n < MAXN; r++) {
+      const yy = cy + r * rowH, off = (r & 1) ? d / 2 : 0;
+      for (let c = -40; c <= 40 && n < MAXN; c++) {
+        const xx = cx + c * d + off;
+        const ex = (xx - cx) / ax, ey = (yy - cy) / ay;
+        if (ex * ex + ey * ey <= 1) {
+          X[n] = xx + (Math.random() - 0.5) * 0.7 * d; Y[n] = yy + (Math.random() - 0.5) * 0.7 * d; VX[n] = 0; VY[n] = 0;
+          TH[n] = 1; TH0[n] = 1; GP[n] = -1; GW[n] = 0; LAB[n] = 0; n++;
+        }
+      }
+    }
+    S.N = n;
+    // rest density of a perfect lattice
+    let rho = 0;
+    for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
+      if (!a && !b) continue;
+      const px = (a + b / 2) * d, py = b * rowH, r = Math.hypot(px, py);
+      if (r < h) { const q = 1 - r / h; rho += q * q; }
+    }
+    S.rho0 = rho;
+    S.bigMin = Math.max(6, Math.round(n * 0.02));
+    S.nBig = 1; S.cool = 0; S.acc = 0;
+    CBRK.fill(S.h); CSR.fill(0); setupGrid(); buildNeighbors(); createSprings(true);
+    S.N = 0; label(); S.N = n; S.nBig = 1;
+  }
+
+  function resize(W, H) {
+    S.W = W; S.H = H;
+    const m = S.d * 1.3;
+    for (let i = 0; i < S.N; i++) {
+      X[i] = Math.min(W - m, Math.max(m, X[i])); Y[i] = Math.min(H - m, Math.max(m, Y[i]));
+    }
+    setupGrid();
+  }
+
+  function step(dt) {
+    const N = S.N, d = S.d, h = S.h, h2 = h * h, invh = 1 / h;
+    S.time += dt;
+    S.cool = Math.max(0, S.cool - dt);
+
+    // 1. external: slow rounding, crumb return, table friction
+    const dragF = Math.exp(-P.drag * dt), muDv = P.mu * d * dt;
+    // table friction acts on each lump as a whole (so internal flow is never "stuck")
+    for (let c = 0; c < S.nClusters; c++) {
+      const v = Math.sqrt(CVX[c] * CVX[c] + CVY[c] * CVY[c]);
+      if (v < 1e-9) { CFX[c] = CFY[c] = 0; continue; }
+      const dv = Math.min(v, muDv) / v; CFX[c] = -CVX[c] * dv; CFY[c] = -CVY[c] * dv;
+    }
+    for (let i = 0; i < N; i++) {
+      let ax = 0, ay = 0; const c = LAB[i];
+      if (GW[i] < 0.5) {
+        if (CN[c] >= S.bigMin) {
+          const dx = CX[c] - X[i], dy = CY[c] - Y[i], r = Math.sqrt(dx * dx + dy * dy), ex = r - 0.82 * CR[c];
+          if (ex > 0 && r > 1e-6) { const a = Math.min(P.round * ex, P.roundMax * d) / r; ax += dx * a; ay += dy * a; }
+          // stretched dough necks into a single rope instead of tearing open in the middle
+          const el = CEL[c];
+          if (CH[c] && el > 1.5) {
+            const k = P.neck * Math.min(1, (el - 1.5) / 1.2), ux = CUX[c], uy = CUY[c];
+            const along = -dx * ux - dy * uy, px = -dx - along * ux, py = -dy - along * uy; // offset from axis line
+            ax -= px * k; ay -= py * k;
+          }
+        } else if (CT[c] >= 0) {
+          const t = CT[c], dx = CX[t] - X[i], dy = CY[t] - Y[i], r = Math.sqrt(dx * dx + dy * dy);
+          if (r > 1e-6) { const a = P.crumbA * d / r; ax += dx * a; ay += dy * a; }
+        }
+      }
+      VX[i] = (VX[i] + ax * dt + CFX[c]) * dragF; VY[i] = (VY[i] + ay * dt + CFY[c]) * dragF;
+    }
+
+    buildNeighbors();
+
+    // 2. viscosity (damps relative motion along neighbour axes -> heavy, doughy)
+    const visc = P.visc * 0.5;
+    for (let i = 0; i < N; i++) {
+      const base = i * MAXNB;
+      for (let k = 0; k < NBC[i]; k++) {
+        const j = NB[base + k]; if (j < i) continue;
+        const dx = X[j] - X[i], dy = Y[j] - Y[i], r2 = dx * dx + dy * dy;
+        if (r2 >= h2 || r2 < 1e-12) continue;
+        const r = Math.sqrt(r2), q = r * invh, nx = dx / r, ny = dy / r;
+        const u = (VX[i] - VX[j]) * nx + (VY[i] - VY[j]) * ny;
+        const I = visc * (1 - q) * u;
+        VX[i] -= I * nx; VY[i] -= I * ny; VX[j] += I * nx; VY[j] += I * ny;
+      }
+    }
+
+    // 3. predict
+    for (let i = 0; i < N; i++) { PX[i] = X[i]; PY[i] = Y[i]; X[i] += VX[i] * dt; Y[i] += VY[i] * dt; }
+
+    // 4. elasto-plastic springs
+    createSprings(S.cool <= 0);
+    const pl = P.plastic * dt, kS = P.kS, yr = P.yieldR, cr = P.creep * dt;
+    for (const [key, L0] of springs) {
+      const i = (key / MAXN) | 0, j = key - i * MAXN;
+      const dx = X[j] - X[i], dy = Y[j] - Y[i], r = Math.sqrt(dx * dx + dy * dy);
+      let L = L0; const tol = yr * L;
+      if (r > L + tol) L += pl * (r - L - tol); else if (r < L - tol) L -= pl * (L - tol - r);
+      L += cr * (r - L);
+      if (L > CBRK[LAB[i]]) { springs.delete(key); continue; }
+      if (L !== L0) springs.set(key, L);
+      if (r < 1e-9) continue;
+      const D = kS * (1 - L * invh) * (L - r) * 0.5 / r;
+      X[i] -= D * dx; Y[i] -= D * dy; X[j] += D * dx; Y[j] += D * dy;
+    }
+
+    // 5. double density relaxation (incompressibility + surface tension)
+    const kp = P.kp, kn = P.kn, cm = -P.cohMax, cool = S.cool > 0, rho0 = S.rho0;
+    for (let i = 0; i < N; i++) {
+      const base = i * MAXNB, cnt = NBC[i]; const xi = X[i], yi = Y[i];
+      let rho = 0, rn = 0;
+      for (let k = 0; k < cnt; k++) {
+        const j = NB[base + k], dx = X[j] - xi, dy = Y[j] - yi, r2 = dx * dx + dy * dy;
+        if (r2 >= h2) continue;
+        const a = 1 - Math.sqrt(r2) * invh; rho += a * a; rn += a * a * a;
+      }
+      let Pp = kp * (rho - rho0 * TH[i]); if (Pp < cm) Pp = cm;
+      const Pn = kn * rn, Ppos = Pp > 0 ? Pp : 0, li = LAB[i];
+      let sx = 0, sy = 0;
+      for (let k = 0; k < cnt; k++) {
+        const j = NB[base + k], dx = X[j] - xi, dy = Y[j] - yi, r2 = dx * dx + dy * dy;
+        if (r2 >= h2 || r2 < 1e-12) continue;
+        const r = Math.sqrt(r2), a = 1 - r * invh;
+        const pp = (cool && LAB[j] !== li) ? Ppos : Pp;
+        const D = d * (pp * a + Pn * a * a) * 0.5 / r;
+        X[j] += D * dx; Y[j] += D * dy; sx -= D * dx; sy -= D * dy;
+      }
+      X[i] += sx; Y[i] += sy;
+    }
+
+    // 6. hands: grip + press
+    for (let i = 0; i < N; i++) {
+      const g = GP[i]; if (g < 0) continue;
+      const p = S.slots[g]; if (!p) { GP[i] = -1; GW[i] = 0; continue; }
+      const f = Math.sqrt(TH0[i] / TH[i]);
+      const tx = p.cx + GOX[i] * f, ty = p.cy + GOY[i] * f, k = GW[i] * P.grip;
+      X[i] += (tx - X[i]) * k; Y[i] += (ty - Y[i]) * k;
+    }
+    for (const p of S.slots) {
+      if (!p || p.press < 0.01) continue;
+      const R = p.pressR * (1 + 0.5 * p.press), R2 = R * R, rate = p.press * 2.4 * dt;
+      for (let i = 0; i < N; i++) {
+        const dx = X[i] - p.cx, dy = Y[i] - p.cy, r2 = dx * dx + dy * dy;
+        if (r2 >= R2) continue;
+        const w = 1 - Math.sqrt(r2) / R;
+        TH[i] = Math.max(0.3, TH[i] - rate * w * (TH[i] - 0.22));
+        PRESSED[i] = 1;
+      }
+    }
+    const rec = 1 - Math.exp(-P.recover * dt);
+    for (let i = 0; i < N; i++) {
+      if (!PRESSED[i]) TH[i] += (1 - TH[i]) * rec;
+      PRESSED[i] = 0;
+    }
+
+    // 7. table edges + velocity update
+    const m = d * 1.3, Wm = S.W - m, Hm = S.H - m, vmax = 150 * d, vmax2 = vmax * vmax;
+    for (let i = 0; i < N; i++) {
+      let hx = 0, hy = 0;
+      if (X[i] < m) { X[i] = m; hx = -1; } else if (X[i] > Wm) { X[i] = Wm; hx = 1; }
+      if (Y[i] < m) { Y[i] = m; hy = -1; } else if (Y[i] > Hm) { Y[i] = Hm; hy = 1; }
+      let vx = (X[i] - PX[i]) / dt, vy = (Y[i] - PY[i]) / dt;
+      if (hx) { if (vx * hx > 0) vx = -vx * 0.18; vy *= 0.85; }
+      if (hy) { if (vy * hy > 0) vy = -vy * 0.18; vx *= 0.85; }
+      const s2 = vx * vx + vy * vy;
+      if (s2 > vmax2) { const f = vmax / Math.sqrt(s2); vx *= f; vy *= f; }
+      VX[i] = vx; VY[i] = vy;
+    }
+
+    label();
+    tearCheck();
+  }
+
+  function smooth01(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+
+  function nearest(x, y) {
+    let best = 1e18;
+    for (let i = 0; i < S.N; i++) { const dx = X[i] - x, dy = Y[i] - y, r2 = dx * dx + dy * dy; if (r2 < best) best = r2; }
+    return Math.sqrt(best);
+  }
+
+  function grab(id, x, y, opt) {
+    opt = opt || {};
+    const d = S.d;
+    const catchR = (opt.touch ? 3.4 : 2.4) * d;
+    const nd = nearest(x, y);
+    if (nd > catchR) return null;
+    let slot = 0; while (S.slots[slot]) slot++;
+    const grabR = (opt.touch ? 4.4 : 4.0) * d;
+    const p = { id, slot, x, y, cx: x, cy: y, sx: x, sy: y, fx: x, fy: y, press: 0, still: 0, spd: 0,
+      pressR: 4.2 * d, forcePress: !!opt.press, count: 0 };
+    for (let i = 0; i < S.N; i++) {
+      if (GP[i] >= 0) continue;
+      const dx = X[i] - x, dy = Y[i] - y, r = Math.sqrt(dx * dx + dy * dy);
+      const R = grabR + Math.max(0, nd - d);
+      if (r >= R) continue;
+      const t = r / R;
+      GW[i] = t < 0.45 ? 1 : 1 - 0.8 * smooth01((t - 0.45) / 0.55);
+      GP[i] = slot; GOX[i] = dx; GOY[i] = dy; TH0[i] = TH[i]; p.count++;
+    }
+    if (!p.count) return null;
+    S.slots[slot] = p; S.pointers.set(id, p);
+    return p;
+  }
+
+  function move(id, x, y) { const p = S.pointers.get(id); if (p) { p.x = x; p.y = y; } }
+
+  function release(id, vx, vy) {
+    const p = S.pointers.get(id); if (!p) return;
+    const vmax = 120 * S.d, s = Math.hypot(vx, vy);
+    if (s > vmax) { vx *= vmax / s; vy *= vmax / s; }
+    // a quick flick throws the whole lump that is being held, not just the pinched bit
+    const throwK = smooth01((Math.hypot(vx, vy) - 6 * S.d) / (25 * S.d));
+    const held = new Uint8Array(S.nClusters);
+    for (let i = 0; i < S.N; i++) if (GP[i] === p.slot) held[LAB[i]] = 1;
+    for (let i = 0; i < S.N; i++) {
+      if (GP[i] === p.slot) {
+        const w = GW[i] * 0.9;
+        VX[i] = VX[i] * (1 - w) + vx * w; VY[i] = VY[i] * (1 - w) + vy * w;
+        GP[i] = -1; GW[i] = 0;
+      } else if (throwK > 0 && GP[i] < 0 && held[LAB[i]]) {
+        const l = LAB[i], r = Math.hypot(X[i] - p.cx, Y[i] - p.cy);
+        let f = 1 - r / (2.6 * CR[l]); f = f < 0.25 ? 0.25 : f > 1 ? 1 : f;
+        const w = 0.8 * f * throwK;
+        VX[i] = VX[i] * (1 - w) + vx * w; VY[i] = VY[i] * (1 - w) + vy * w;
+      }
+    }
+    S.slots[p.slot] = null; S.pointers.delete(id);
+  }
+
+  function advance(frameDt) {
+    S.acc += frameDt;
+    let n = Math.floor(S.acc / STEP);
+    if (n > 8) { n = 8; S.acc = 0; } else S.acc -= n * STEP;
+    const d = S.d;
+    for (const p of S.pointers.values()) {
+      const mv = Math.hypot(p.x - p.fx, p.y - p.fy) / Math.max(frameDt, 1e-3);
+      p.fx = p.x; p.fy = p.y;
+      p.spd += (mv - p.spd) * Math.min(1, frameDt * 12);
+      if (p.spd < 3 * d) p.still += frameDt; else p.still = Math.max(0, p.still - frameDt * 3);
+      const tgt = p.forcePress ? 1 : smooth01((p.still - 0.25) / 0.6);
+      p.press += (tgt - p.press) * Math.min(1, frameDt * (tgt > p.press ? 4 : 9));
+    }
+    if (!n) return;
+    for (const p of S.pointers.values()) { p.sx0 = p.sx; p.sy0 = p.sy; }
+    for (let k = 0; k < n; k++) {
+      const a = (k + 1) / n;
+      for (const p of S.pointers.values()) { p.cx = p.sx0 + (p.x - p.sx0) * a; p.cy = p.sy0 + (p.y - p.sy0) * a; }
+      step(STEP);
+    }
+    for (const p of S.pointers.values()) { p.sx = p.x; p.sy = p.y; }
+  }
+
+  return { S, reset, resize, step, advance, grab, move, release, nearest, STEP };
+}
+// SIM-END
+
+(function () {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const sim = createDough();
+  const S = sim.S;
+  let W = 0, H = 0, dpr = 1, bg = null;
+
+  // ---------- table background ----------
+  function makeBackground() {
+    const c = document.createElement('canvas');
+    c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+    const g = c.getContext('2d'); g.scale(dpr, dpr);
+    const lg = g.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, '#80522f'); lg.addColorStop(1, '#6a4225');
+    g.fillStyle = lg; g.fillRect(0, 0, W, H);
+    let seed = 1234567;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    // planks
+    const plank = Math.max(110, H / 5.5);
+    for (let y = 0, k = 0; y < H + plank; y += plank, k++) {
+      g.fillStyle = `rgba(${k % 2 ? '255,220,170' : '30,12,2'},${0.03 + rnd() * 0.04})`;
+      g.fillRect(0, y, W, plank);
+      // grain
+      for (let n = 0; n < plank / 3.2; n++) {
+        const yy = y + rnd() * plank, amp = 1 + rnd() * 4, fr = 0.002 + rnd() * 0.006, ph = rnd() * 6.28;
+        g.strokeStyle = rnd() < 0.5 ? `rgba(40,18,6,${0.05 + rnd() * 0.12})` : `rgba(255,215,160,${0.03 + rnd() * 0.05})`;
+        g.lineWidth = 0.6 + rnd() * 1.6;
+        g.beginPath();
+        for (let x = -10; x <= W + 10; x += 14) {
+          const yv = yy + Math.sin(x * fr + ph) * amp + Math.sin(x * fr * 3.1 + ph * 2) * amp * 0.3;
+          x < 0 ? g.moveTo(x, yv) : g.lineTo(x, yv);
+        }
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(25,10,2,0.55)'; g.fillRect(0, y - 1, W, 2);
+      g.fillStyle = 'rgba(255,220,170,0.08)'; g.fillRect(0, y + 1, W, 1);
+    }
+    // flour dusting
+    const cx = W / 2, cy = H / 2, fr = Math.min(W, H) * 0.42;
+    const rg = g.createRadialGradient(cx, cy, 0, cx, cy, fr * 1.3);
+    rg.addColorStop(0, 'rgba(255,250,240,0.20)'); rg.addColorStop(0.55, 'rgba(255,250,240,0.10)'); rg.addColorStop(1, 'rgba(255,250,240,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    const specks = Math.round(W * H / 220);
+    for (let n = 0; n < specks; n++) {
+      const a = rnd() * 6.283, rr = fr * Math.sqrt(-2 * Math.log(rnd() + 1e-6)) * 0.55;
+      const x = cx + Math.cos(a) * rr * 1.25, y = cy + Math.sin(a) * rr;
+      g.fillStyle = `rgba(255,252,245,${0.08 + rnd() * 0.3})`;
+      const s = 0.4 + rnd() * 1.3; g.fillRect(x, y, s, s);
+    }
+    // vignette
+    const vg = g.createRadialGradient(cx, cy, Math.min(W, H) * 0.3, cx, cy, Math.hypot(W, H) * 0.62);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,4,0,0.55)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    bg = c;
+  }
+
+  function resize(first) {
+    W = window.innerWidth; H = window.innerHeight;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    makeBackground();
+    if (first) sim.reset(W, H); else sim.resize(W, H);
+  }
+
+  // ---------- metaball renderer ----------
+  const R = { G: null, F: null, C: null, B: null, T: null, Hh: null, cap: 0, img: null, imgW: 0, imgH: 0, off: document.createElement('canvas'), octx: null };
+  R.octx = R.off.getContext('2d');
+  const NOISE = new Float32Array(256 * 256);
+  for (let i = 0; i < NOISE.length; i++) NOISE[i] = (Math.random() + Math.random() - 1);
+
+  function ensure(n, gw, gh) {
+    if (n > R.cap) {
+      R.cap = Math.ceil(n * 1.3);
+      R.F = new Float32Array(R.cap); R.G = new Float32Array(R.cap); R.C = new Float32Array(R.cap); R.B = new Float32Array(R.cap);
+      R.T = new Float32Array(R.cap); R.Hh = new Float32Array(R.cap);
+    }
+    if (gw + 1 > R.imgW || gh + 1 > R.imgH) {
+      R.imgW = Math.max(R.imgW, Math.ceil((gw + 1) * 1.2)); R.imgH = Math.max(R.imgH, Math.ceil((gh + 1) * 1.2));
+      R.off.width = R.imgW; R.off.height = R.imgH;
+      R.img = R.octx.createImageData(R.imgW, R.imgH);
+    }
+  }
+
+  function boxBlur(src, dst, tmp, gw, gh, r) {
+    const inv = 1 / (2 * r + 1);
+    for (let y = 0; y < gh; y++) {
+      const row = y * gw; let acc = 0;
+      for (let x = -r; x <= r; x++) acc += src[row + Math.min(gw - 1, Math.max(0, x))];
+      for (let x = 0; x < gw; x++) {
+        tmp[row + x] = acc * inv;
+        acc += src[row + Math.min(gw - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+      }
+    }
+    for (let x = 0; x < gw; x++) {
+      let acc = 0;
+      for (let y = -r; y <= r; y++) acc += tmp[Math.min(gh - 1, Math.max(0, y)) * gw + x];
+      for (let y = 0; y < gh; y++) {
+        dst[y * gw + x] = acc * inv;
+        acc += tmp[Math.min(gh - 1, y + r + 1) * gw + x] - tmp[Math.max(0, y - r) * gw + x];
+      }
+    }
+  }
+
+  let fieldNorm = 1, fieldNormD = 0;
+  function computeFieldNorm(d, Rk) {
+    const rowH = d * Math.sqrt(3) / 2; let s = 0;
+    for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) {
+      const x = (a + b / 2) * d, y = b * rowH, r2 = x * x + y * y;
+      if (r2 < Rk * Rk) { const t = 1 - r2 / (Rk * Rk); s += t * t * t; }
+    }
+    fieldNorm = 1 / s; fieldNormD = d;
+  }
+
+  let quality = 1.5, frameCost = 8;
+  const L = (() => { const x = -0.48, y = -0.62, z = 0.62, l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; })();
+  const HV = (() => { const x = L[0], y = L[1], z = L[2] + 1, l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; })();
+
+  function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(bg, 0, 0, W, H);
+    const N = S.N, X = S.X, Y = S.Y, d = S.d;
+    if (!N) return;
+    const Rk = 2.3 * d, Rk2 = Rk * Rk, invRk2 = 1 / Rk2;
+    if (fieldNormD !== d) computeFieldNorm(d, Rk);
+    let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
+    for (let i = 0; i < N; i++) {
+      if (X[i] < minx) minx = X[i]; if (X[i] > maxx) maxx = X[i];
+      if (Y[i] < miny) miny = Y[i]; if (Y[i] > maxy) maxy = Y[i];
+    }
+    const blurPx = S.R0 * 0.6, shX = S.R0 * 0.05, shY = S.R0 * 0.12;
+    const pad = Rk + blurPx + Math.max(shX, shY) + 4;
+    const x0 = Math.max(0, minx - pad), y0 = Math.max(0, miny - pad);
+    const x1 = Math.min(W, maxx + pad), y1 = Math.min(H, maxy + pad);
+    if (x1 <= x0 || y1 <= y0) return;
+    const area = (x1 - x0) * (y1 - y0);
+    const cs = Math.max(quality, Math.sqrt(area / 170000));
+    const gw = Math.ceil((x1 - x0) / cs) + 2, gh = Math.ceil((y1 - y0) / cs) + 2, n = gw * gh;
+    ensure(n, gw, gh);
+    const F = R.F, G = R.G, C = R.C, B = R.B, T = R.T, Hh = R.Hh, THK = S.TH;
+    F.fill(0, 0, n); G.fill(0, 0, n);
+    // splat particles
+    const rad = Rk / cs;
+    for (let i = 0; i < N; i++) {
+      // pressed (thin) dough has fewer particles per area: weight them up so it still covers, and remember the thinness
+      const wt = 1 / THK[i];
+      const gx = (X[i] - x0) / cs, gy = (Y[i] - y0) / cs;
+      const ix0 = Math.max(0, Math.ceil(gx - rad)), ix1 = Math.min(gw - 1, Math.floor(gx + rad));
+      const iy0 = Math.max(0, Math.ceil(gy - rad)), iy1 = Math.min(gh - 1, Math.floor(gy + rad));
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const dy = (iy - gy) * cs, dy2 = dy * dy; if (dy2 >= Rk2) continue;
+        const row = iy * gw;
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const dx = (ix - gx) * cs, r2 = dx * dx + dy2;
+          if (r2 < Rk2) { const t = 1 - r2 * invRk2, k3 = t * t * t; F[row + ix] += k3 * wt; G[row + ix] += k3; }
+        }
+      }
+    }
+    const TH0 = 0.33, TOP = 1.0;
+    const fr = Math.max(1, Math.round(0.35 * d / cs));
+    boxBlur(F, F, T, gw, gh, fr); boxBlur(G, G, T, gw, gh, fr);
+    for (let k = 0; k < n; k++) {
+      const raw = F[k]; G[k] = raw > 1e-6 ? G[k] / raw : 1;   // local thickness (harmonic mean)
+      const f = F[k] * fieldNorm; F[k] = f;
+      const c = (f - 0.12) / 0.45; C[k] = c < 0 ? 0 : c > 1 ? 1 : c;
+    }
+    const br = Math.max(1, Math.round(blurPx / cs / 1.7));
+    boxBlur(C, B, T, gw, gh, br); boxBlur(B, B, T, gw, gh, br);
+    const HS = S.R0 * 0.42;
+    for (let k = 0; k < n; k++) {
+      // deep inside a lump (high blurred coverage) small sparse spots are still dough: no pin-holes
+      let fill = (B[k] - 0.6) / 0.25;
+      if (fill > 0) { fill = fill > 1 ? 1 : fill; const ff = fill * fill * (3 - 2 * fill) * 0.62; if (ff > F[k]) F[k] = ff; }
+      let e = (F[k] - TH0) / (TOP - TH0);
+      if (e <= 0) { Hh[k] = 0; continue; }
+      if (e > 1) e = 1;
+      let b = (B[k] - 0.3) / 0.65; b = b < 0 ? 0 : b > 1 ? 1 : b;
+      const th = G[k] > 1 ? 1 : G[k];
+      Hh[k] = HS * Math.sqrt(e * (2 - e)) * (0.3 + 0.7 * b * (2 - b)) * (0.25 + 0.75 * th);
+    }
+    // finger dimples
+    for (const p of S.pointers.values()) {
+      const amt = 0.12 + p.press * 0.45;
+      const Rd = p.pressR * (0.8 + p.press * 0.4), gx = (p.cx - x0) / cs, gy = (p.cy - y0) / cs, rr = Rd / cs;
+      const ix0 = Math.max(1, Math.floor(gx - rr)), ix1 = Math.min(gw - 2, Math.ceil(gx + rr));
+      const iy0 = Math.max(1, Math.floor(gy - rr)), iy1 = Math.min(gh - 2, Math.ceil(gy + rr));
+      for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) {
+        const dx = ix - gx, dy = iy - gy, q = (dx * dx + dy * dy) / (rr * rr);
+        if (q >= 1) continue;
+        const k = iy * gw + ix; if (Hh[k] <= 0) continue;
+        const t = 1 - q; Hh[k] *= 1 - amt * t * t * (3 - 2 * t);
+      }
+    }
+    // shade
+    const data = R.img.data, stride = R.imgW;
+    const aaW = Math.max(0.05, 0.28 * cs / Rk);
+    const ox = Math.round(shX / cs), oy = Math.round(shY / cs);
+    const ox2 = Math.round(shX * 0.25 / cs), oy2 = Math.round(shY * 0.25 / cs);
+    const inv2cs = 1 / (2 * cs);
+    const Lx = L[0], Ly = L[1], Lz = L[2], Hx = HV[0], Hy = HV[1], Hz = HV[2];
+    const nox = Math.round(x0 / cs) & 255, noy = Math.round(y0 / cs) & 255;
+    for (let iy = 0; iy < gh; iy++) {
+      let idx = iy * stride * 4;
+      const nrow = ((iy + noy) & 255) << 8;
+      for (let ix = 0; ix < gw; ix++, idx += 4) {
+        const k = iy * gw + ix;
+        if (ix === 0 || iy === 0 || ix === gw - 1 || iy === gh - 1) { data[idx + 3] = 0; continue; }
+        const f = F[k];
+        let a = (f - TH0) / aaW + 0.5; a = a < 0 ? 0 : a > 1 ? 1 : a;
+        // soft drop shadow + contact shadow
+        let sh = 0;
+        const sx = ix - ox, sy = iy - oy;
+        if (sx >= 0 && sy >= 0 && sx < gw && sy < gh) sh = B[sy * gw + sx] * 0.5;
+        const sx2 = ix - ox2, sy2 = iy - oy2;
+        if (sx2 >= 0 && sy2 >= 0 && sx2 < gw && sy2 < gh) { const cc = C[sy2 * gw + sx2]; sh += cc * cc * 0.28; }
+        if (sh > 0.62) sh = 0.62;
+        if (a <= 0.002) {
+          if (sh < 0.004) { data[idx + 3] = 0; continue; }
+          data[idx] = 28; data[idx + 1] = 12; data[idx + 2] = 3; data[idx + 3] = sh * 255;
+          continue;
+        }
+        const hx = (Hh[k + 1] - Hh[k - 1]) * inv2cs, hy = (Hh[k + gw] - Hh[k - gw]) * inv2cs;
+        const il = 1 / Math.sqrt(hx * hx + hy * hy + 1);
+        const nx = -hx * il, ny = -hy * il, nz = il;
+        let diff = nx * Lx + ny * Ly + nz * Lz; if (diff < 0) diff = 0;
+        let sp = nx * Hx + ny * Hy + nz * Hz; if (sp < 0) sp = 0;
+        const s2 = sp * sp, s4 = s2 * s2, s8 = s4 * s4, s16 = s8 * s8;
+        const spec = s16 * s8 * s4 * 0.22 + s8 * 0.06;
+        const bb = B[k];
+        const ao = 0.78 + 0.22 * (bb > 0.8 ? 1 : bb / 0.8);
+        let t = diff * 1.25; if (t > 1) t = 1;
+        const rim = (1 - nz) * (1 - nz);
+        const nz2 = NOISE[nrow | ((ix + nox) & 255)] * 3.5;
+        let r = (178 + 74 * t) * ao + spec * 255 + rim * 18 + nz2;
+        let g = (128 + 98 * t) * ao + spec * 240 + rim * 6 + nz2;
+        let b = (78 + 112 * t) * ao + spec * 215 - rim * 6 + nz2;
+        // composite over shadow
+        const oa = a + sh * (1 - a);
+        const sw = sh * (1 - a);
+        r = (r * a + 28 * sw) / oa; g = (g * a + 12 * sw) / oa; b = (b * a + 3 * sw) / oa;
+        data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = oa * 255;
+      }
+    }
+    R.octx.putImageData(R.img, 0, 0, 0, 0, gw, gh);
+    ctx.drawImage(R.off, 0, 0, gw - 1, gh - 1, x0, y0, (gw - 1) * cs, (gh - 1) * cs);
+  }
+
+  // ---------- input ----------
+  const hist = new Map();
+  function pos(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  let interacted = false;
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const [x, y] = pos(e);
+    const touch = e.pointerType !== 'mouse';
+    const press = e.button === 2 || e.shiftKey;
+    const p = sim.grab(e.pointerId, x, y, { touch, press });
+    if (!p) return;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    hist.set(e.pointerId, [{ t: performance.now(), x, y }]);
+    canvas.classList.add('grabbing');
+    if (!interacted) { interacted = true; setTimeout(() => { document.getElementById('hint').style.opacity = '0.35'; }, 6000); }
+  });
+  canvas.addEventListener('pointermove', e => {
+    const [x, y] = pos(e);
+    const h = hist.get(e.pointerId);
+    if (h) {
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      const now = performance.now();
+      for (const ce of (evs.length ? evs : [e])) { const [cx, cy] = pos(ce); h.push({ t: ce.timeStamp && Math.abs(ce.timeStamp - now) < 1000 ? ce.timeStamp : now, x: cx, y: cy }); }
+      while (h.length > 2 && now - h[0].t > 120) h.shift();
+      sim.move(e.pointerId, x, y);
+    } else if (e.pointerType === 'mouse') {
+      canvas.classList.toggle('over', sim.nearest(x, y) < 2.4 * S.d);
+    }
+  });
+  function end(e) {
+    const h = hist.get(e.pointerId);
+    if (!h) return;
+    const now = performance.now();
+    let vx = 0, vy = 0;
+    const last = h[h.length - 1];
+    if (now - last.t < 70) {
+      let first = h[0];
+      for (const s of h) { if (last.t - s.t <= 90) { first = s; break; } }
+      const dt = (last.t - first.t) / 1000;
+      if (dt > 0.008) { vx = (last.x - first.x) / dt; vy = (last.y - first.y) / dt; }
+    }
+    sim.release(e.pointerId, vx, vy);
+    hist.delete(e.pointerId);
+    if (!hist.size) canvas.classList.remove('grabbing');
+  }
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('lostpointercapture', end);
+
+  // ---------- ui ----------
+  const toastEl = document.getElementById('toast'), countEl = document.getElementById('count');
+  let toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
+  }
+  function doReset() { hist.clear(); canvas.classList.remove('grabbing'); sim.reset(W, H); }
+  document.getElementById('reset').addEventListener('click', doReset);
+  window.addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'R') doReset(); });
+  window.addEventListener('resize', () => resize(false));
+
+  resize(true);
+  let last = performance.now(), lastCount = -1;
+  function frame(t) {
+    const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t;
+    const t0 = performance.now();
+    sim.advance(dt);
+    render();
+    const cost = performance.now() - t0;
+    frameCost += (cost - frameCost) * 0.05;
+    if (frameCost > 13 && quality < 3) quality += 0.05;
+    else if (frameCost < 6 && quality > 1.25) quality -= 0.02;
+    while (S.events.length) {
+      const ev = S.events.shift();
+      if (ev === 'split') { toast('啪！拉断了'); navigator.vibrate && navigator.vibrate(18); }
+      else if (ev === 'merge') { toast('揉回一团啦'); navigator.vibrate && navigator.vibrate([8, 30, 8]); }
+    }
+    if (S.nBig !== lastCount) { lastCount = S.nBig; countEl.textContent = lastCount > 1 ? `现在有 ${lastCount} 团` : ''; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.__dough = sim;
+  window.__perf = () => ({ frameCost, quality });
+})();
+</script>
+</body>
+</html>

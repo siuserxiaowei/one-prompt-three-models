@@ -1,0 +1,9 @@
+{
+  "name": "one-prompt-three-models-harness",
+  "private": true,
+  "type": "module",
+  "description": "Recording and checking scripts used to test the generated pages",
+  "dependencies": {
+    "playwright-core": "1.63.0"
+  }
+}

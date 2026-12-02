@@ -1,0 +1,6 @@
+node_modules/
+out/
+*.log
+.DS_Store
+mobile_drag.png
+package-lock.json

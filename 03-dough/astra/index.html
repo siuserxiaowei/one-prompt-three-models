@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8f6ed">
+<title>面团游乐场 · Dough Club</title>
+<style>
+:root{--paper:#f8f6ee;--ink:#29392f;--muted:#70776a;--orange:#b65b34;--line:#d6d7c9;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body{margin:0;min-width:280px}button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:3px solid #ae5d35;outline-offset:4px}button:active{transform:translateY(1px)}
+.wrap{width:min(1320px,90%);margin:auto}header{border-bottom:1px solid var(--line)}.bar{height:68px;display:flex;align-items:center;justify-content:space-between}.brand{display:flex;gap:10px;align-items:center;font:bold italic 26px Georgia,serif;letter-spacing:-1.4px}.brand svg{width:41px;height:38px}.sound{display:flex;align-items:center;gap:8px;border:0;background:none;font-size:12px;padding:10px 0 10px 12px;letter-spacing:1px}.sound svg{width:18px;height:18px}.sound[aria-pressed=true] .slash,.sound[aria-pressed=false] .wave{display:none}
+.intro{display:flex;justify-content:space-between;align-items:center;margin:29px 0 22px;gap:12px}.headline{display:flex;align-items:baseline;gap:17px;flex-wrap:wrap}.headline h1{font-size:clamp(35px,3.5vw,53px);line-height:1.16;letter-spacing:-2.6px;margin:0;font-weight:850}.script{display:inline-block;position:relative;white-space:nowrap;color:var(--orange);font:italic clamp(18px,2.1vw,30px)/1.1 Georgia,"Times New Roman",serif;letter-spacing:-1.5px;transform:rotate(-5deg)}.script:after{content:"";position:absolute;bottom:-5px;left:16%;width:80%;height:5px;border-top:1.8px solid currentColor;border-radius:50%;transform:rotate(-1deg)}.intro p{font-size:13px;letter-spacing:.5px;margin:11px 0 0;color:#667163}.reset{border:1px solid #b7bcae;border-radius:24px;background:transparent;display:flex;align-items:center;gap:8px;padding:10px 17px;white-space:nowrap;font-size:13px;font-weight:600}.reset:hover,.sound:hover{color:#99502d}.reset:hover{background:#f0eee3}.reset svg{width:16px;height:16px}
+.mat{height:clamp(360px,52vh,585px);position:relative;overflow:hidden;border-radius:16px;background:#abbca1;isolation:isolate;border:1px solid #91a68b;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.mat canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.readout{position:absolute;top:21px;left:23px;display:flex;align-items:center;gap:8px;background:#ededdbd9;border:1px solid #71866d55;border-radius:20px;padding:6px 12px;font-size:11px;line-height:15px;letter-spacing:1px;font-weight:600;color:#42563f;pointer-events:none}.readout i{width:6px;height:6px;background:#587653;border-radius:50%}.readout b{font:600 12px ui-monospace,Menlo,monospace}.matmark{position:absolute;bottom:21px;left:26px;pointer-events:none;color:#415b426b;font:bold italic 20px/1 Georgia,serif;letter-spacing:-1.2px}.matmark small{display:block;font:8px/1.7 ui-monospace,monospace;letter-spacing:2px;color:#39563d87}.mat:hover{cursor:default}.mat.over{cursor:grab}.mat.held{cursor:grabbing}
+.guide{margin:24px 0 28px}.guidehead{display:flex;align-items:center;gap:11px;margin-bottom:16px}.guidehead h2{font-size:13px;letter-spacing:1.5px;margin:0}.guidehead span{font:10px ui-monospace,Menlo,monospace;letter-spacing:1.5px;color:#747b6f}.guidehead:after{content:"";height:1px;background:var(--line);flex:1;margin-left:1px}.gestures{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.gesture{display:flex;align-items:center;gap:14px}.icon{flex:none;width:53px;height:50px;border-radius:12px;background:#eeeddf;display:grid;place-items:center}.icon svg{width:44px;height:38px}.gesture h3{font-size:15px;letter-spacing:.6px;margin:0 0 4px}.gesture p{margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+@media(min-height:900px){.intro{margin:39px 0 28px}.guide{margin-top:28px}}@media(max-width:760px){.wrap{width:92%}.bar{height:54px}.brand{font-size:23px}.brand svg{width:35px}.intro{margin:23px 0 18px}.headline{gap:11px}.headline h1{font-size:34px}.script{font-size:20px}.mat{height:clamp(335px,52svh,535px)}.gestures{grid-template-columns:repeat(2,1fr);row-gap:18px}.guide{margin-top:20px}.icon{width:45px;height:43px}.gesture{gap:10px}}
+@media(max-width:500px){.headline{gap:8px}.headline h1{font-size:31px;letter-spacing:-1.6px}.script{font-size:16px;letter-spacing:-1px}.intro{align-items:flex-start;position:relative}.intro p{font-size:11px;letter-spacing:0;margin-top:10px}.reset{width:36px;height:36px;padding:0;justify-content:center}.reset span{display:none}.readout{left:13px;top:13px}.matmark{bottom:14px;left:16px;font-size:17px}.gesture h3{font-size:14px}.gesture p{font-size:11px}.guidehead{margin-bottom:13px}.mat{border-radius:13px}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><svg viewBox="0 0 50 40" aria-hidden="true"><path d="M3 27C2 21 8 19 10 15c3-8 9-11 16-10 9 0 11 6 15 10 4 3 7 7 6 12-2 7-13 9-23 9C14 36 5 34 3 27Z" fill="#e5a372" stroke="#493e2e" stroke-width="2.2"/><g fill="none" stroke="#594331" stroke-linecap="round" stroke-width="1.6"><path d="M8 28c6 4 11 4 17 4M13 16c2-4 6-6 10-6M27 11c3 0 6 2 7 4"/></g><path d="M20 21v2m11-2v2" stroke="#493e2e" stroke-width="2.2" stroke-linecap="round"/><path d="M23.5 25q2 2 4 0" fill="none" stroke="#493e2e" stroke-width="1.5" stroke-linecap="round"/></svg>Dough Club</div>
+<button class="sound" id="sound" aria-label="开启揉面音效" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="slash" d="m16 10 5 5m0-5-5 5"/><path class="wave" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg><span>音效关</span></button>
+</div></header>
+<main class="wrap"><section class="intro"><div><div class="headline"><h1>面团游乐场</h1><span class="script" lang="en">Dough Playground</span></div><p>按住这团软乎乎的面，捏一捏，慢慢拉开。</p></div><button id="reset" class="reset" aria-label="重置面团" title="重置面团"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg><span>重置面团</span></button></section>
+<div class="mat" id="mat" role="application" aria-label="揉面垫，可用鼠标或手指按压和拖动面团">
+<canvas id="surface"></canvas><canvas id="dough"></canvas>
+<div class="readout" aria-live="polite"><i></i>面团 <b id="count">01</b> 块</div><div class="matmark">Dough Club<small>KNEADING MAT</small></div>
+</div>
+<section class="guide"><div class="guidehead"><h2>玩法指南</h2><span>HOW TO PLAY</span></div>
+<div class="gestures">
+<div class="gesture"><div class="icon"><svg viewBox="0 0 54 44" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M7 31q0-5 8-7c6-2 9 2 13 1s9-3 14 0q7 3 5 7c-3 5-35 6-40-1Z" fill="#e8ba8b" stroke="#525647" stroke-width="1.5"/><path d="M17 31q8 2 15 0" stroke="#aa7a50"/><path d="M23 4v7m8-8v9" stroke="#b16a3d" stroke-width="1.6"/><path d="m23 13 0 5m-3-3 3 3 3-3m5-1v5m-3-3 3 3 3-3" stroke="#b16a3d" stroke-width="1.5"/></svg></div><div><h3>按压</h3><p>按住捏扁，松手回弹</p></div></div>
+<div class="gesture"><div class="icon"><svg viewBox="0 0 54 44" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 30c-1-6 5-12 10-12 7-1 9 6 18 0 4-2 8-4 11-2 6 5-2 11-8 11-10-1-12-2-18 4-5 6-11 5-13-1Z" fill="#e8ba8b" stroke="#525647" stroke-width="1.5"/><path d="M14 29q6-6 11-6" stroke="#ad8057"/><path d="m31 12 12-6m-5-1 5 1-2 5M15 35l-8 5m2-5-2 5h5" stroke="#ae6539" stroke-width="1.6"/></svg></div><div><h3>拉伸</h3><p>捏住边缘，拉长至断开</p></div></div>
+<div class="gesture"><div class="icon"><svg viewBox="0 0 54 44" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M24 24c2-7 5-12 11-14 7-3 13 2 11 8-1 5-6 6-11 7-6 2-13 7-11-1Z" fill="#e8ba8b" stroke="#525647" stroke-width="1.5"/><path d="M31 21q3-5 8-6" stroke="#ad8057"/><path d="m9 29 10-6M7 35l15-8m-7 9 8-4" stroke="#ae6539" stroke-width="1.6"/></svg></div><div><h3>甩动</h3><p>快速拖动，松手甩出</p></div></div>
+<div class="gesture"><div class="icon"><svg viewBox="0 0 54 44" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M8 29c-1-5 4-11 10-12 4-1 8 2 10 2 3 0 5-4 10-3 7 0 12 9 10 14-4 6-15 5-21 4-7 1-16 1-19-5Z" fill="#e8ba8b" stroke="#525647" stroke-width="1.5"/><path d="M26 21q6 5 3 9m-16-3q1-4 5-6" stroke="#ad8057"/><path d="m6 10 11 2m-3-4 3 4-5 2m35-6-11 3m3-5-3 5 5 1" stroke="#ae6539" stroke-width="1.6"/></svg></div><div><h3>揉合</h3><p>让两团相碰，揉回一团</p></div></div>
+</div></section></main>
+<script>
+'use strict';
+const mat=document.querySelector('#mat'),surface=document.querySelector('#surface'),canvas=document.querySelector('#dough'),ctx=canvas.getContext('2d');
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mix=(a,b,t)=>a+(b-a)*t, smooth=t=>(t=clamp(t,0,1),t*t*(3-2*t)),tau=Math.PI*2;
+function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
+let W=1,H=1,base=1,dpr=1,bodies=[],hands=new Map(),motes=[],audio=null,soundOn=false;
+const soundButton=document.querySelector('#sound');
+soundButton.onclick=()=>{
+ soundOn=!soundOn;
+ if(soundOn){try{audio||=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{soundOn=false}}
+ soundButton.setAttribute('aria-pressed',soundOn);soundButton.setAttribute('aria-label',(soundOn?'关闭':'开启')+'揉面音效');soundButton.lastElementChild.textContent=soundOn?'音效开':'音效关';if(soundOn)thump(1);
+};
+function thump(strength,tear=false){
+ if(!soundOn||!audio)return;
+ const now=audio.currentTime,osc=audio.createOscillator(),amp=audio.createGain();
+ osc.type=tear?'triangle':'sine';osc.frequency.setValueAtTime(tear?185:108,now);osc.frequency.exponentialRampToValueAtTime(42,now+.14);
+ amp.gain.setValueAtTime(.0001,now);amp.gain.exponentialRampToValueAtTime(.105*strength,now+.009);amp.gain.exponentialRampToValueAtTime(.0001,now+.18);
+ osc.connect(amp).connect(audio.destination);osc.start(now);osc.stop(now+.19);
+}
+function board(){
+ const c=surface.getContext('2d'),rand=rng(19731);
+ c.setTransform(dpr,0,0,dpr,0,0);
+ const bg=c.createLinearGradient(0,0,W*.65,H);bg.addColorStop(0,'#b9c9ae');bg.addColorStop(.55,'#acbfa4');bg.addColorStop(1,'#a4b99d');c.fillStyle=bg;c.fillRect(0,0,W,H);
+ const tile=document.createElement('canvas');tile.width=tile.height=160;const tc=tile.getContext('2d'),pix=tc.createImageData(160,160);
+ for(let i=0;i<pix.data.length;i+=4){const val=rand()>.49?255:55;pix.data[i]=pix.data[i+1]=pix.data[i+2]=val;pix.data[i+3]=Math.floor(rand()*12)}
+ tc.putImageData(pix,0,0);c.fillStyle=c.createPattern(tile,'repeat');c.fillRect(0,0,W,H);
+ c.lineWidth=1;c.strokeStyle='rgba(246,249,226,.43)';const unit=base*.174;
+ c.save();c.beginPath();c.rect(22,12,W-44,H-40);c.clip();
+ for(let n=5;n<10;n++){let r=n*unit;if(r>H*.47||r>W*.475)break;c.beginPath();c.arc(W/2,H*.51,r,0,tau);c.stroke();
+ c.fillStyle='rgba(248,250,231,.83)';c.font='9px ui-monospace,Menlo,monospace';c.textAlign='center';c.save();c.translate(W/2+r*.707,H*.51-r*.707);c.rotate(Math.PI*.25);c.fillRect(-16,-1,32,1);c.fillStyle='#aebfa4';c.fillRect(-15,-6,30,12);c.fillStyle='#f2f3de';c.fillText((n*2)+' cm',0,3);c.restore()}
+ c.restore();
+ c.strokeStyle='rgba(244,247,225,.63)';c.fillStyle='rgba(249,249,229,.88)';c.font='9px ui-monospace, Menlo, monospace';c.textAlign='center';
+ const span=Math.min(W*.35,330),start=W-22-span,steps=Math.floor(span/7.5);
+ for(let i=0;i<=steps;i++){let x=start+i*span/steps,h=i%5===0?10:5;c.beginPath();c.moveTo(x,H-12);c.lineTo(x,H-12-h);c.stroke();if(i%10===0)c.fillText(i/2,x,H-27)}
+ // A dusting of flour, in uneven patches left by the moving dough.
+ for(let k=0;k<29;k++){
+  let angle=rand()*tau,dist=base*(.88+rand()*1.5),x=W*.5+Math.cos(angle)*dist*1.15,y=H*.51+Math.sin(angle)*dist*.66;
+  let spread=5+rand()*24;
+  for(let j=0;j<70;j++){let a=rand()*tau,r=Math.pow(rand(),.8)*spread,px=x+Math.cos(a)*r*1.7,py=y+Math.sin(a)*r*.7;
+   c.fillStyle='rgba(255,250,226,'+(.12+rand()*.44)+')';c.beginPath();c.ellipse(px,py,.35+Math.pow(rand(),4)*1.8,.28+rand()*.73,rand()*2,0,tau);c.fill()}
+ }
+ for(let j=0;j<W*H/560;j++){const x=rand()*W,y=rand()*H;c.fillStyle='rgba(249,246,219,'+(.13+rand()*.36)+')';c.fillRect(x,y,.5+rand()*1.1,.6+rand()*.7)}
+ // A small two-stem wheat drawing printed on the mat.
+ c.save();c.translate(W-48,44);c.rotate(.26);c.strokeStyle='rgba(62,88,61,.52)';c.lineWidth=1.25;c.lineCap='round';
+ for(let stem=0;stem<2;stem++){c.save();if(stem){c.translate(4,8);c.rotate(.48);c.scale(.79,.79)}c.beginPath();c.moveTo(0,18);c.quadraticCurveTo(3,0,0,-20);c.stroke();
+ for(let j=0;j<4;j++)for(const sign of [-1,1]){let y=7-j*6;c.beginPath();c.moveTo(1,y);c.quadraticCurveTo(sign*7,y-2,sign*6,y-10);c.quadraticCurveTo(sign*2,y-8,1,y);c.stroke()}c.restore()}c.restore();
+}
+// Bake the lit, floured skin in material coordinates so pores travel with a stretch.
+const S=512,U=224;
+function makeSkin(seed){
+ const tex=document.createElement('canvas');tex.width=tex.height=S;
+ const c=tex.getContext('2d'),im=c.createImageData(S,S),rand=rng(921+seed*919);
+ const field=new Float32Array(S*S),edge=new Float32Array(S*S),grain=new Float32Array(256*256);
+ for(let i=0;i<grain.length;i++)grain[i]=rand();
+ function noise(x,y){
+  const ix=Math.floor(x),iy=Math.floor(y),fx=smooth(x-ix),fy=smooth(y-iy),a=(iy&255)*256,b=((iy+1)&255)*256;
+  return mix(mix(grain[a+(ix&255)],grain[a+((ix+1)&255)],fx),mix(grain[b+(ix&255)],grain[b+((ix+1)&255)],fx),fy);
+ }
+ const phase=seed*.94;
+ for(let j=0;j<S;j++)for(let i=0;i<S;i++){
+  const x=(i-S/2)/U,y=(j-S/2)/(U*.765);
+  const a=Math.atan2(y,x),rad=Math.pow(Math.pow(Math.abs(x+.068*y),2.22)+Math.pow(Math.abs(y),2.22),1/2.22);
+  const lim=.965+.035*Math.cos(3*a+.7+phase)+.022*Math.sin(5*a-.4+phase)+.012*Math.cos(8*a+.7);
+  const q=rad/lim,k=j*S+i;edge[k]=(1-q)*U;
+  if(q>1.02)continue;
+  const crown=Math.pow(Math.max(0,1-q*q),.54),coarse=noise(x*3+8,y*3+8)-.5,mid=noise(x*8+55,y*8+16)-.5;
+  let h=crown*(.68-.085*y-.045*x)+(.066*coarse+.014*mid)*Math.min(1,crown*4);
+  // Uneven folds left where the skin was tucked under itself.
+  const fold=(dist,along,len,w,depth)=>depth*Math.exp(-dist*dist/(w*w)-Math.pow(along/len,4));
+  h-=fold(y-(-.40+.59*x+.46*x*x+.022*Math.sin(x*12+phase)),x+.61,.35,.050,.035);
+  h-=fold(x-(.66+.13*Math.cos(y*4)-.26*y),y-.23,.43,.044,.044);
+  h-=fold(y-(.77+.08*Math.cos(x*6)-.10*x),x+.34,.225,.053,.022);
+  h-=fold(y-(-.68+.12*Math.sin(x*7)),x-.16,.19,.078,.014);
+  field[k]=h;
+ }
+ for(let j=1;j<S-1;j++)for(let i=1;i<S-1;i++){
+  const k=j*S+i;if(edge[k]<-.5)continue;
+  const dx=(field[k+1]-field[k-1])*U*.5,dy=(field[k+S]-field[k-S])*U*.5;
+  const inv=1/Math.hypot(dx,dy,1),light=(dx*.44+dy*.57+.69)*inv;
+  let bread=clamp((light+.45)/1.42,0,1);
+  const mott=noise(i*.061,j*.061),fine=noise(i*.45,j*.45),freckle=Math.max(0,(fine-.73)*3.8);
+  const fleck=(mott-.5)*7.8+(rand()-.5)*6.4-freckle*8;
+  let ix=k*4;const under=clamp((j-S*.65)/(S*.28),0,1)*(1-bread)*.12;
+  im.data[ix]=mix(168,255,bread)+fleck-under*30;im.data[ix+1]=mix(126,238,bread)+fleck-under*46;
+  im.data[ix+2]=mix(84,202,bread)+fleck-under*48;im.data[ix+3]=255*clamp(edge[k]+.5,0,1);
+ }
+ c.putImageData(im,0,0);c.globalCompositeOperation='source-atop';
+ for(let n=0;n<370;n++){let x=S*(.08+rand()*.84),y=S*(.16+rand()*.67),r=.35+Math.pow(rand(),3)*1.15;
+  c.fillStyle='rgba(135,99,61,'+(.04+rand()*.15)+')';c.beginPath();c.ellipse(x,y,r*1.25,r*.69,rand()*2,0,tau);c.fill();c.fillStyle='#fff6d933';c.fillRect(x-r*.55,y+r*.5,r*.9,.6)}
+ return tex;
+}
+const skins=[makeSkin(0)],rot=document.createElement('canvas');rot.width=rot.height=640;const rc=rot.getContext('2d');
+function body(x,y,mass,skin=0){
+ return {x,y,mass,skin,r:base*Math.sqrt(mass),vx:0,vy:0,ex:0,ey:0,evx:0,evy:0,press:0,pv:0,grabX:0,grabY:0,cool:0,grace:0,impact:0,axis:0};
+}
+function updateCount(){document.querySelector('#count').textContent=String(bodies.length).padStart(2,'0')}
+function reset(){hands.clear();motes=[];bodies=[body(W/2,H*.51,1)];mat.classList.remove('held','over');updateCount();wake()}
+function resize(){
+ const oldW=W,oldH=H,oldBase=base;W=mat.clientWidth;H=mat.clientHeight;base=Math.min(W*.198,H*.326,155);dpr=Math.min(2,window.devicePixelRatio||1);
+ for(const el of [surface,canvas]){el.width=Math.round(W*dpr);el.height=Math.round(H*dpr)}
+ ctx.setTransform(dpr,0,0,dpr,0,0);board();
+ if(!bodies.length)reset();else{for(const b of bodies){b.x*=W/oldW;b.y*=H/oldH;b.r=base*Math.sqrt(b.mass);b.ex*=base/oldBase;b.ey*=base/oldBase}hands.clear();mat.classList.remove('held');wake()}
+}
+const gripOf=b=>Array.from(hands.values()).find(h=>h.b===b);
+function stretchGeometry(b){
+ const extent=Math.hypot(b.ex,b.ey),theta=extent>.03?Math.atan2(b.ey,b.ex):0;
+ return {extent,theta,cos:Math.cos(theta),sin:Math.sin(theta),flat:1+.16*b.press,grip:clamp(b.grabX*Math.cos(theta)+b.grabY*Math.sin(theta),-.32,.93)};
+}
+function warp(u,b,g){
+ const influence=smooth((u+.94)/(g.grip+.94));
+ const neck=Math.exp(-Math.pow((u-(g.grip-.32))/.43,2));
+ return [u*b.r*g.flat+g.extent*influence,Math.max(.48,1-.34*clamp(g.extent/b.r,0,1.8)*neck)];
+}
+function drawBody(b){
+ const {r}=b,g=stretchGeometry(b),scale=r/U,bloat=g.flat;
+ const centerX=b.x+b.ex*.32,centerY=b.y+b.ey*.32;
+ // Broad cast shadow and a denser contact patch ground the mass on the mat.
+ function shadow(x,y,rx,ry,alpha,angle){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);const grad=ctx.createRadialGradient(0,0,.12,0,0,1);
+  grad.addColorStop(0,'rgba(55,49,25,'+alpha+')');grad.addColorStop(.55,'rgba(60,55,29,'+(alpha*.76)+')');grad.addColorStop(.8,'rgba(59,55,35,'+(alpha*.29)+')');grad.addColorStop(1,'rgba(59,53,34,0)');ctx.fillStyle=grad;ctx.fillRect(-1,-1,2,2);ctx.restore();
+ }
+ shadow(centerX+r*.10,centerY+r*.245,r*(1.29+.46*g.extent/r)*bloat,r*.89*bloat,.34,g.theta*Math.min(1,g.extent/r));
+ shadow(centerX+r*.045,centerY+r*.14,r*(1.04+.45*g.extent/r)*bloat,r*.77*bloat,.46,g.theta*Math.min(1,g.extent/r));
+ ctx.save();ctx.translate(b.x,b.y);
+ if(g.extent<.28&&b.press<.006&&b.impact<.005){ctx.drawImage(skins[b.skin],-S*scale/2,-S*scale/2,S*scale,S*scale);ctx.restore();return}
+ rc.setTransform(1,0,0,1,0,0);rc.clearRect(0,0,640,640);rc.save();rc.translate(320,320);rc.rotate(-g.theta);
+ rc.scale(1+b.impact*.08*Math.cos(b.axis*2),1-b.impact*.08*Math.cos(b.axis*2));
+ rc.drawImage(skins[b.skin],-S/2,-S/2);
+ if(b.press>.006){
+  rc.globalCompositeOperation='source-atop';rc.translate(b.grabX*U,b.grabY*U);rc.scale(1,.86);
+  const d=rc.createRadialGradient(0,0,0,0,0,U*.45);d.addColorStop(0,'rgba(138,95,53,'+(.22*b.press)+')');d.addColorStop(.45,'rgba(131,87,48,'+(.13*b.press)+')');d.addColorStop(1,'rgba(155,108,64,0)');rc.fillStyle=d;rc.fillRect(-U,-U,U*2,U*2);
+  const hi=rc.createRadialGradient(2,U*.20,0,2,U*.20,U*.22);hi.addColorStop(0,'rgba(255,248,216,'+(.26*b.press)+')');hi.addColorStop(1,'rgba(255,248,216,0)');rc.fillStyle=hi;rc.fillRect(-U,-U,U*2,U*2);
+ }
+ rc.restore();ctx.rotate(g.theta);
+ if(g.extent<1){ctx.scale(scale*bloat,scale*bloat);ctx.drawImage(rot,-320,-320)}
+ else{
+  // Resample material strips along the pulling axis. An anchored tail and a narrowing
+  // neck let the leading lobe follow the fingertip while the base clings to the mat.
+  const step=4;let a=warp(-320/U,b,g);
+  for(let sx=0;sx<640;sx+=step){const z=warp((sx+step-320)/U,b,g),sy=scale*(a[1]+z[1])*.5*bloat;
+   ctx.drawImage(rot,sx,0,step,640,a[0],-320*sy,z[0]-a[0]+.40,640*sy);a=z}
+ }
+ ctx.restore();
+}
+function puff(x,y,size){
+ const rand=Math.random;
+ for(let i=0;i<13;i++){let a=rand()*tau,s=(12+rand()*55)*size;motes.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-7,r:.6+rand()*1.15,life:.5+rand()*.35})}
+}
+function draw(){ctx.clearRect(0,0,W,H);for(const b of bodies)drawBody(b);
+ for(const p of motes){ctx.fillStyle='rgba(255,248,218,'+clamp(p.life,0,.7)+')';ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,tau);ctx.fill()}
+}
+function confine(b){
+ const rx=b.r*.97,ry=b.r*.78;
+ if((b.x<rx&&b.vx<0)||(b.x>W-rx&&b.vx>0)){b.impact=clamp(Math.abs(b.vx)/650,0,1);b.axis=Math.PI/2;b.vx*=-.41;if(b.impact>.22)thump(b.impact)}
+ if((b.y<ry&&b.vy<0)||(b.y>H-ry&&b.vy>0)){b.impact=clamp(Math.abs(b.vy)/650,0,1);b.axis=0;b.vy*=-.41;if(b.impact>.22)thump(b.impact)}
+ b.x=clamp(b.x,rx,W-rx);b.y=clamp(b.y,ry,H-ry);
+}
+function split(b,h,dx,dy){
+ const d=Math.hypot(dx,dy)||1,nx=dx/d,ny=dy/d,part=.42,retained=body(b.x-nx*b.r*.20,b.y-ny*b.r*.20,b.mass*(1-part),b.skin);
+ const lead=body(h.x,h.y,b.mass*part,b.skin?0:1);if(!skins[1])skins[1]=makeSkin(1);
+ retained.ex=nx*b.r*.37;retained.ey=ny*b.r*.37;retained.grabX=nx*.7;retained.grabY=ny*.7;retained.vx=-nx*65;retained.vy=-ny*65;
+ lead.ex=-nx*b.r*.24;lead.ey=-ny*b.r*.24;lead.press=.65;retained.cool=lead.cool=.45;lead.grace=.58;
+ confine(lead);confine(retained);bodies.splice(bodies.indexOf(b),1,retained,lead);
+ for(const hand of hands.values())if(hand.b===b){hand.b=hand===h?lead:retained;hand.ox=0;hand.oy=0}
+ puff(mix(lead.x,retained.x,.4),mix(lead.y,retained.y,.4),1);thump(.8,true);updateCount();
+}
+function join(a,b){
+ const m=a.mass+b.mass,x=(a.x*a.mass+b.x*b.mass)/m,y=(a.y*a.mass+b.y*b.mass)/m,c=body(x,y,m,a.mass>=b.mass?a.skin:b.skin);
+ c.vx=(a.vx*a.mass+b.vx*b.mass)/m;c.vy=(a.vy*a.mass+b.vy*b.mass)/m;
+ c.ex=(b.x-a.x)*.45;c.ey=(b.y-a.y)*.45;c.x-=c.ex*.37;c.y-=c.ey*.37;c.impact=.85;c.axis=Math.atan2(c.ey,c.ex);c.grace=.6;
+ bodies=bodies.filter(p=>p!==a&&p!==b);bodies.push(c);
+ for(const h of hands.values())if(h.b===a||h.b===b){h.b=c;h.ox=clamp((h.x-c.x)/c.r,-.82,.82);h.oy=clamp((h.y-c.y)/c.r,-.64,.64);c.grabX=h.ox;c.grabY=h.oy}
+ puff(x,y,.72);thump(.8);updateCount();
+}
+function tick(dt){
+ for(const b of bodies.slice()){
+  const hs=Array.from(hands.values()).filter(h=>h.b===b),h=hs[hs.length-1];
+  b.cool=Math.max(0,b.cool-dt);b.grace=Math.max(0,b.grace-dt);b.impact*=Math.exp(-6*dt);
+  let tx=0,ty=0;
+  if(h){
+   b.grabX=h.ox;b.grabY=h.oy;
+   if(hs.length>1){const anchor=hs[0];b.x=mix(b.x,anchor.x-anchor.ox*b.r,1-Math.exp(-14*dt));b.y=mix(b.y,anchor.y-anchor.oy*b.r,1-Math.exp(-14*dt))}
+   tx=h.x-b.x-h.ox*b.r;ty=h.y-b.y-h.oy*b.r;
+   const distance=Math.hypot(tx,ty),rim=Math.min(1,Math.hypot(h.ox,h.oy/.78));
+   // The middle carries the mass; the tacky base resists an edge pull.
+   const mobility=hs.length>1?.02:(b.grace>0?15:mix(3.7,.22,rim));
+   const follow=1-Math.exp(-mobility*dt);b.x+=tx*follow;b.y+=ty*follow;b.vx=tx*mobility;b.vy=ty*mobility;
+   const limit=Math.min(b.r*(1.83-.42*rim),Math.max(b.r*.97,Math.min(W,H)*.35));
+   if(distance>limit&&b.mass>.135&&b.grace<=0){split(b,h,tx,ty);continue}
+   const cap=b.r*1.9;if(distance>cap){tx*=cap/distance;ty*=cap/distance}
+  }else{const friction=Math.exp(-2.7*dt);b.x+=b.vx*dt;b.y+=b.vy*dt;b.vx*=friction;b.vy*=friction}
+  const k=h?270:43,drag=h?30:10.5;
+  b.evx+=((tx-b.ex)*k-b.evx*drag)*dt;b.evy+=((ty-b.ey)*k-b.evy*drag)*dt;b.ex+=b.evx*dt;b.ey+=b.evy*dt;
+  b.pv+=(((h?h.pressure:0)-b.press)*(h?110:41)-b.pv*(h?17:10))*dt;b.press=clamp(b.press+b.pv*dt,0,1.15);confine(b);
+ }
+ outer:for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
+  const a=bodies[i],b=bodies[j];if(a.cool||b.cool)continue;
+  // Sample the actual stretched silhouettes along the line between the pieces.
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.001,nx=dx/d,ny=dy/d;
+  const support=(v,n,m)=>v.r/Math.hypot(n,m/.77)*(1+.12*v.press)+Math.max(0,v.ex*n+v.ey*m)*.83;
+  if(d<.97*(support(a,nx,ny)+support(b,-nx,-ny))){join(a,b);break outer}
+ }
+ motes=motes.filter(p=>p.life>0);for(const p of motes){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.exp(-3*dt);p.vy*=Math.exp(-3*dt);p.life-=dt}
+}
+let frame=0,last=0,carry=0;
+function animate(t){
+ frame=0;carry+=Math.min(.05,(t-last)/1000);last=t;
+ while(carry>=1/120){tick(1/120);carry-=1/120}draw();
+ if(hands.size||motes.length||bodies.some(b=>b.cool>.001||b.impact>.005||b.press>.002||Math.hypot(b.ex,b.ey,b.evx,b.evy,b.vx,b.vy)>.12))frame=requestAnimationFrame(animate);
+}
+function wake(){if(!frame){last=performance.now();carry=0;frame=requestAnimationFrame(animate)}}
+function point(e){const rect=mat.getBoundingClientRect();return {x:clamp(e.clientX-rect.left-mat.clientLeft,0,W),y:clamp(e.clientY-rect.top-mat.clientTop,0,H)}}
+function hit(x,y){
+ for(let i=bodies.length-1;i>=0;i--){let b=bodies[i],g=stretchGeometry(b),dx=x-b.x,dy=y-b.y;
+  const ax=dx*g.cos+dy*g.sin,ay=-dx*g.sin+dy*g.cos;let low=-1.13,high=1.13;
+  for(let n=0;n<12;n++){const middle=(low+high)/2;if(warp(middle,b,g)[0]<ax)low=middle;else high=middle}
+  const u=(low+high)/2,v=ay/(b.r*g.flat*warp(u,b,g)[1]),ox=u*g.cos-v*g.sin,oy=u*g.sin+v*g.cos;
+  if(Math.pow(Math.abs(ox),2.4)+Math.pow(Math.abs(oy/.78),2.4)<1.05)return {b,ox,oy};
+ }return null;
+}
+mat.addEventListener('pointerdown',e=>{
+ if(e.button!==0||hands.has(e.pointerId))return;const p=point(e),target=hit(p.x,p.y);if(!target)return;
+ e.preventDefault();mat.setPointerCapture(e.pointerId);
+ hands.set(e.pointerId,{...p,...target,vx:0,vy:0,time:performance.now(),pressure:e.pointerType==='pen'?clamp(e.pressure+.3,.45,1):1});
+ mat.classList.add('held');thump(.55);wake();
+});
+function move(h,p,now){const dt=clamp((now-h.time)/1000,.004,.12),f=1-Math.exp(-dt*32);
+ h.vx=mix(h.vx,(p.x-h.x)/dt,f);h.vy=mix(h.vy,(p.y-h.y)/dt,f);h.x=p.x;h.y=p.y;h.time=now;
+}
+mat.addEventListener('pointermove',e=>{const h=hands.get(e.pointerId),p=point(e);if(h){move(h,p,performance.now());if(e.pointerType==='pen')h.pressure=clamp(e.pressure+.3,.45,1);wake()}else mat.classList.toggle('over',!!hit(p.x,p.y))});
+function release(e){
+ const h=hands.get(e.pointerId);if(!h)return;const now=performance.now(),p=point(e);
+ if(e.type==='pointerup'&&Math.hypot(h.x-p.x,h.y-p.y)>1)move(h,p,now);
+ hands.delete(e.pointerId);
+ if(!gripOf(h.b)){
+  const f=e.type==='pointerup'?Math.exp(-Math.max(0,now-h.time-24)/72):0;
+  const cap=Math.min(1400,base*8),v=Math.hypot(h.vx,h.vy)||1,s=f*Math.min(1,cap/v);
+  h.b.vx=h.vx*s*.83;h.b.vy=h.vy*s*.83;
+  if(v*s>150){h.b.impact=.45;h.b.axis=Math.atan2(h.vy,h.vx);thump(.36)}
+ }
+ mat.classList.toggle('held',hands.size>0);wake();
+}
+for(const type of ['pointerup','pointercancel','lostpointercapture'])mat.addEventListener(type,release);
+mat.addEventListener('pointerleave',()=>mat.classList.remove('over'));
+document.querySelector('#reset').onclick=()=>{reset();thump(.55)};
+new ResizeObserver(resize).observe(mat);
+</script>
+</body></html>

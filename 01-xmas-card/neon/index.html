@@ -1,0 +1,3560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>圣诞快乐 · 一封给你的冬日来信</title>
+  <style>
+    :root {
+      --bg-deep: #07110d;
+      --bg-mid: #0e1e17;
+      --gold: #e7c272;
+      --gold-bright: #fae3a7;
+      --gold-dim: rgba(231, 194, 114, 0.34);
+      --glass-bg: rgba(11, 24, 19, 0.56);
+      --glass-border: rgba(231, 194, 114, 0.24);
+      --text-main: #f4ecdc;
+      --text-muted: rgba(244, 236, 220, 0.68);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #152b21 0%, #0b1812 52%, #050b08 100%);
+      color: var(--text-main);
+      font-family: "PingFang SC", "Hiragino Sans GB", "Songti SC", "Noto Serif SC", "Microsoft YaHei", Georgia, serif;
+      touch-action: none;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Warm candlelight vignette overlay */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background:
+        radial-gradient(ellipse at 50% 35%, rgba(255, 206, 128, 0.06) 0%, transparent 55%),
+        radial-gradient(circle at 50% 50%, transparent 56%, rgba(3, 8, 6, 0.68) 100%);
+    }
+
+    /* HUD */
+    .hud-top {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: max(18px, env(safe-area-inset-left));
+      right: max(18px, env(safe-area-inset-right));
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .brand-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      color: var(--gold);
+      opacity: 0.9;
+      pointer-events: auto;
+      transition: opacity 0.4s ease;
+    }
+
+    .brand-star {
+      font-size: 11px;
+      color: var(--gold-bright);
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--gold);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease, opacity 0.35s ease;
+      position: relative;
+    }
+
+    .icon-btn:hover {
+      transform: translateY(-1px) scale(1.04);
+      border-color: rgba(250, 227, 167, 0.58);
+      background: rgba(20, 42, 33, 0.78);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.85);
+    }
+
+    .icon-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Animated music bars inside audio button */
+    .eq-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 2.5px;
+      height: 14px;
+    }
+
+    .eq-bars span {
+      width: 2px;
+      background: var(--gold-bright);
+      border-radius: 2px;
+      height: 5px;
+      transition: height 0.2s ease;
+    }
+
+    .icon-btn.playing .eq-bars span:nth-child(1) { animation: eq 0.9s ease-in-out infinite 0s; }
+    .icon-btn.playing .eq-bars span:nth-child(2) { animation: eq 0.75s ease-in-out infinite 0.15s; }
+    .icon-btn.playing .eq-bars span:nth-child(3) { animation: eq 1.05s ease-in-out infinite 0.3s; }
+    .icon-btn.playing .eq-bars span:nth-child(4) { animation: eq 0.85s ease-in-out infinite 0.45s; }
+
+    @keyframes eq {
+      0%, 100% { height: 4px; opacity: 0.65; }
+      50% { height: 14px; opacity: 1; }
+    }
+
+    .icon-btn.muted .eq-bars span {
+      animation: none;
+      height: 3px;
+      opacity: 0.4;
+    }
+
+    /* Bottom guidance & page controls */
+    .hud-bottom {
+      position: fixed;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: min(92vw, 520px);
+      pointer-events: none;
+    }
+
+    .page-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .page-controls.visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .nav-pill {
+      padding: 7px 15px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--gold-bright);
+      font-size: 12.5px;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+
+    .nav-pill:hover:not(:disabled) {
+      border-color: rgba(250, 227, 167, 0.6);
+      background: rgba(22, 46, 36, 0.82);
+      transform: translateY(-1px);
+    }
+
+    .nav-pill:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+
+    .page-dots {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      padding: 0 4px;
+    }
+
+    .page-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(231, 194, 114, 0.28);
+      transition: all 0.3s ease;
+    }
+
+    .page-dot.active {
+      width: 18px;
+      border-radius: 99px;
+      background: var(--gold-bright);
+      box-shadow: 0 0 10px rgba(250, 227, 167, 0.5);
+    }
+
+    .hint-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: rgba(9, 20, 15, 0.68);
+      border: 1px solid rgba(231, 194, 114, 0.28);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--text-main);
+      font-size: 13.5px;
+      letter-spacing: 0.06em;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+      transition: opacity 0.35s ease, transform 0.35s ease, border-color 0.25s ease;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .hint-pill:hover {
+      border-color: rgba(250, 227, 167, 0.56);
+    }
+
+    .hint-pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gold-bright);
+      box-shadow: 0 0 0 0 rgba(250, 227, 167, 0.7);
+      animation: pulse 2s infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(250, 227, 167, 0.7); }
+      70% { box-shadow: 0 0 0 9px rgba(250, 227, 167, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(250, 227, 167, 0); }
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 30;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(15, 34, 26, 0.92);
+      border: 1px solid rgba(250, 227, 167, 0.42);
+      color: var(--gold-bright);
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Personalize Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(4, 10, 8, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      width: min(92vw, 430px);
+      background: linear-gradient(160deg, #12261e 0%, #0b1812 100%);
+      border: 1px solid rgba(231, 194, 114, 0.34);
+      border-radius: 18px;
+      padding: 24px 22px 20px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      color: var(--text-main);
+      transform: translateY(14px) scale(0.98);
+      transition: transform 0.28s ease;
+    }
+
+    .modal-backdrop.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      letter-spacing: 0.1em;
+      color: var(--gold-bright);
+      font-weight: 500;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 22px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 6px;
+    }
+
+    .modal-close:hover { color: var(--gold-bright); }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      margin-bottom: 6px;
+    }
+
+    .field input,
+    .field textarea {
+      width: 100%;
+      background: rgba(6, 14, 11, 0.72);
+      border: 1px solid rgba(231, 194, 114, 0.24);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.55;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+      transition: border-color 0.2s ease;
+    }
+
+    .field input:focus,
+    .field textarea:focus {
+      border-color: var(--gold);
+    }
+
+    .field textarea {
+      resize: vertical;
+      min-height: 108px;
+    }
+
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .btn-primary,
+    .btn-secondary {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: 1px solid transparent;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #e7c272 0%, #c69745 100%);
+      color: #16221b;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: rgba(231, 194, 114, 0.1);
+      border-color: rgba(231, 194, 114, 0.32);
+      color: var(--gold-bright);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(231, 194, 114, 0.18);
+    }
+
+    .btn-full {
+      grid-column: 1 / -1;
+    }
+
+    /* Loading veil */
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: radial-gradient(circle at 50% 45%, #13281e 0%, #07110d 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      transition: opacity 0.7s ease, visibility 0.7s ease;
+    }
+
+    #loader.done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loader-star {
+      width: 34px;
+      height: 34px;
+      color: var(--gold-bright);
+      animation: spinSlow 4s linear infinite;
+    }
+
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .loader-text {
+      font-size: 13px;
+      letter-spacing: 0.24em;
+      color: var(--gold);
+      opacity: 0.85;
+    }
+
+    #error-fallback {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #08120e;
+      color: var(--text-main);
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 28px;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .brand-tag { font-size: 11px; padding: 6px 12px; }
+      .hint-pill { font-size: 12.5px; padding: 9px 16px; }
+      .nav-pill { font-size: 12px; padding: 6px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loader">
+    <svg class="loader-star" viewBox="0 0 40 40" fill="none">
+      <path d="M20 2L23.2 16.8L38 20L23.2 23.2L20 38L16.8 23.2L2 20L16.8 16.8L20 2Z" fill="currentColor" opacity="0.92"/>
+    </svg>
+    <div class="loader-text">正在封缄冬日来信…</div>
+  </div>
+
+  <div id="error-fallback">
+    <div style="font-size:18px;color:#fae3a7;">3D 引擎未能加载</div>
+    <div style="font-size:13px;opacity:0.75;max-width:340px;line-height:1.7;">请检查网络连接以便加载 Three.js，或使用支持 WebGL 的现代浏览器打开本页面。</div>
+  </div>
+
+  <div id="canvas-wrap"></div>
+  <div class="vignette"></div>
+
+  <div class="hud-top">
+    <div class="brand-tag">
+      <span class="brand-star">✦</span>
+      <span>NOËL · 2026</span>
+    </div>
+    <div class="hud-actions">
+      <button id="btn-reseal" class="icon-btn hidden" title="重新封缄信封" aria-label="重新封缄信封">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+      <button id="btn-edit" class="icon-btn" title="定制祝福发给朋友" aria-label="定制祝福发给朋友">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+      </button>
+      <button id="btn-audio" class="icon-btn muted" title="开启/静音圣诞音乐" aria-label="开启或静音圣诞音乐">
+        <div class="eq-bars">
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <div class="hud-bottom">
+    <div id="page-controls" class="page-controls">
+      <button id="btn-prev" class="nav-pill" type="button">‹ 上一页</button>
+      <div class="page-dots">
+        <span class="page-dot active" data-dot="0"></span>
+        <span class="page-dot" data-dot="1"></span>
+        <span class="page-dot" data-dot="2"></span>
+      </div>
+      <button id="btn-next" class="nav-pill" type="button">下一页 ›</button>
+    </div>
+    <div id="hint-pill" class="hint-pill" role="button" tabindex="0">
+      <span class="hint-pulse"></span>
+      <span id="hint-text">点击或拖动，亲手拆开火漆印</span>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <div id="edit-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">✦ 定制专属圣诞贺卡</div>
+        <button id="modal-close" class="modal-close" aria-label="关闭">&times;</button>
+      </div>
+      <div class="field">
+        <label for="input-to">致（收件人称呼）</label>
+        <input id="input-to" type="text" maxlength="20" placeholder="亲爱的朋友" />
+      </div>
+      <div class="field">
+        <label for="input-msg">冬日祝福语（每行一句效果最佳）</label>
+        <textarea id="input-msg" maxlength="220"></textarea>
+      </div>
+      <div class="field">
+        <label for="input-from">落款</label>
+        <input id="input-from" type="text" maxlength="24" placeholder="你的朋友 · 2026.12.25" />
+      </div>
+      <div class="modal-actions">
+        <button id="btn-apply" class="btn-primary btn-full" type="button">应用到贺卡</button>
+        <button id="btn-copy-link" class="btn-secondary" type="button">复制分享链接</button>
+        <button id="btn-download-html" class="btn-secondary" type="button">下载专属网页</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      if (typeof THREE === 'undefined') {
+        document.getElementById('loader').classList.add('done');
+        document.getElementById('error-fallback').style.display = 'flex';
+        return;
+      }
+
+      /* =========================================================================
+       * 1. DEFAULT CARD DATA & URL PERSONALIZATION
+       * ========================================================================= */
+      const DEFAULT_CARD_DATA = /*__CARD_DATA_START__*/{
+        to: '亲爱的朋友',
+        msg: '这一年辛苦啦。\n愿窗外飘雪的冬夜里，\n总有一盏暖灯为你亮着，\n热茶在手，所愿皆成。\n\n愿新岁平安喜乐，\n我们继续在闪闪发光的日子里相见。',
+        from: '惦念你的朋友 · 2026.12.25'
+      }/*__CARD_DATA_END__*/;
+
+      const params = new URLSearchParams(window.location.search);
+      const cardData = {
+        to: (params.get('to') || DEFAULT_CARD_DATA.to).trim().slice(0, 24),
+        msg: (params.get('msg') || DEFAULT_CARD_DATA.msg).replace(/\\n/g, '\n').trim().slice(0, 260),
+        from: (params.get('from') || DEFAULT_CARD_DATA.from).trim().slice(0, 32)
+      };
+
+      /* =========================================================================
+       * 2. PROCEDURAL WEB AUDIO ENGINE (Music Box + Celesta + Harp + Foley)
+       * ========================================================================= */
+      class ChristmasAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.master = null;
+          this.musicGain = null;
+          this.sfxGain = null;
+          this.reverb = null;
+          this.isMuted = false;
+          this.isPlaying = false;
+          this.timerId = null;
+          this.stepIdx = 0;
+          this.nextNoteTime = 0;
+          this.sequence = this.buildMedley();
+        }
+
+        ensureContext() {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            this.ctx = new AC();
+            this.master = this.ctx.createGain();
+            this.master.gain.value = 0.85;
+            this.master.connect(this.ctx.destination);
+
+            this.musicGain = this.ctx.createGain();
+            this.musicGain.gain.value = 0.0001;
+
+            this.sfxGain = this.ctx.createGain();
+            this.sfxGain.gain.value = 0.9;
+            this.sfxGain.connect(this.master);
+
+            this.reverb = this.createReverb(2.5, 2.7);
+            const wetGain = this.ctx.createGain();
+            wetGain.gain.value = 0.42;
+            const dryGain = this.ctx.createGain();
+            dryGain.gain.value = 0.72;
+
+            this.musicGain.connect(dryGain);
+            dryGain.connect(this.master);
+            this.musicGain.connect(this.reverb);
+            this.reverb.connect(wetGain);
+            wetGain.connect(this.master);
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        createReverb(duration, decay) {
+          const ctx = this.ctx;
+          const length = Math.floor(ctx.sampleRate * duration);
+          const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+          for (let ch = 0; ch < 2; ch++) {
+            const data = impulse.getChannelData(ch);
+            let lp = 0;
+            for (let i = 0; i < length; i++) {
+              const t = i / length;
+              const env = Math.pow(1 - t, decay);
+              const white = (Math.random() * 2 - 1) * env;
+              lp = lp * 0.72 + white * 0.28;
+              data[i] = lp;
+            }
+          }
+          const conv = ctx.createConvolver();
+          conv.buffer = impulse;
+          return conv;
+        }
+
+        midiToFreq(m) {
+          return 440 * Math.pow(2, (m - 69) / 12);
+        }
+
+        // Handmade Swiss Music Box + Celesta timbre
+        playBoxNote(midi, time, vel = 0.28, dur = 2.0) {
+          if (!this.ctx) return;
+          const ctx = this.ctx;
+          const freq = this.midiToFreq(midi);
+
+          const out = ctx.createGain();
+          out.gain.setValueAtTime(0.0001, time);
+          out.gain.linearRampToValueAtTime(vel, time + 0.007);
+          out.gain.exponentialRampToValueAtTime(vel * 0.34, time + 0.28);
+          out.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+          out.connect(this.musicGain);
+
+          // Fundamental pure bell body
+          const osc1 = ctx.createOscillator();
+          osc1.type = 'sine';
+          osc1.frequency.setValueAtTime(freq, time);
+          osc1.connect(out);
+
+          // Warm octave shimmer
+          const osc2 = ctx.createOscillator();
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(freq * 2, time);
+          const g2 = ctx.createGain();
+          g2.gain.setValueAtTime(vel * 0.22, time);
+          g2.gain.exponentialRampToValueAtTime(0.0001, time + dur * 0.42);
+          osc2.connect(g2);
+          g2.connect(this.musicGain);
+
+          // Crystalline music-box tine metallic ping
+          const osc3 = ctx.createOscillator();
+          osc3.type = 'sine';
+          osc3.frequency.setValueAtTime(freq * 4.015, time);
+          const g3 = ctx.createGain();
+          g3.gain.setValueAtTime(vel * 0.14, time);
+          g3.gain.exponentialRampToValueAtTime(0.0001, time + 0.11);
+          osc3.connect(g3);
+          g3.connect(this.musicGain);
+
+          osc1.start(time);
+          osc2.start(time);
+          osc3.start(time);
+          osc1.stop(time + dur + 0.05);
+          osc2.stop(time + dur * 0.5);
+          osc3.stop(time + 0.15);
+        }
+
+        // Warm plucked harp bass / arpeggio
+        playHarpNote(midi, time, vel = 0.16, dur = 1.8) {
+          if (!this.ctx) return;
+          const ctx = this.ctx;
+          const freq = this.midiToFreq(midi);
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1600, time);
+          filter.frequency.exponentialRampToValueAtTime(420, time + dur * 0.7);
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, time);
+          gain.gain.linearRampToValueAtTime(vel, time + 0.014);
+          gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+          const osc = ctx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, time);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.musicGain);
+
+          osc.start(time);
+          osc.stop(time + dur + 0.05);
+        }
+
+        // Soft warm winter pad chord
+        playPadChord(midis, time, dur = 3.2, vel = 0.042) {
+          if (!this.ctx) return;
+          const ctx = this.ctx;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 540;
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, time);
+          gain.gain.linearRampToValueAtTime(vel, time + 0.65);
+          gain.gain.setValueAtTime(vel, time + Math.max(0.7, dur - 0.8));
+          gain.gain.exponentialRampToValueAtTime(0.0001, time + dur + 0.5);
+
+          filter.connect(gain);
+          gain.connect(this.musicGain);
+
+          midis.forEach((m, i) => {
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(this.midiToFreq(m), time);
+            osc.detune.setValueAtTime((i % 2 === 0 ? 1 : -1) * 3.5, time);
+            osc.connect(filter);
+            osc.start(time);
+            osc.stop(time + dur + 0.55);
+          });
+        }
+
+        buildMedley() {
+          // 1 unit = 1 eighth note. Key of F Major (warm & festive).
+          // Part A: "Silent Night" (3/4 -> 6 eighths per bar, tempo ~0.27s per eighth)
+          // Part B: "We Wish You a Merry Christmas" (3/4 -> 6 eighths per bar, slightly brighter)
+          const N = {
+            C3: 48, D3: 50, E3: 52, F3: 53, G3: 55, A3: 57, Bb3: 58, B3: 59,
+            C4: 60, D4: 62, E4: 64, F4: 65, G4: 67, A4: 69, Bb4: 70, B4: 71,
+            C5: 72, D5: 74, E5: 76, F5: 77, G5: 79, A5: 81, Bb5: 82, C6: 84
+          };
+
+          const events = [];
+          const pushBar = (tempoEighth, pad, harpSeq, melodySeq) => {
+            // harpSeq / melodySeq: array of [offsetEighths, midi, vel, dur]
+            for (let step = 0; step < 6; step++) {
+              const ev = { dt: tempoEighth, pad: step === 0 ? pad : null, harp: [], box: [] };
+              for (const h of harpSeq) if (h[0] === step) ev.harp.push(h);
+              for (const m of melodySeq) if (m[0] === step) ev.box.push(m);
+              events.push(ev);
+            }
+          };
+
+          const tSlow = 0.285;
+          // Sparkling 2-bar celesta intro (Fmaj9)
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.14, 2.2], [2, N.C4, 0.12, 1.8], [4, N.A4, 0.11, 1.8]],
+            [[0, N.C5, 0.18, 2.0], [2, N.F5, 0.2, 2.0], [4, N.G5, 0.22, 2.2]]);
+          pushBar(tSlow, null,
+            [[0, N.F3, 0.13, 2.2], [2, N.C4, 0.11, 1.8], [4, N.G4, 0.11, 1.8]],
+            [[0, N.A5, 0.2, 2.4], [3, N.G5, 0.16, 1.8], [5, N.F5, 0.15, 1.5]]);
+
+          // Silent Night (F major)
+          // Bar 1: C5. D5 C5 (F)
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 2.2], [2, N.C4, 0.12, 1.7], [4, N.A4, 0.11, 1.6]],
+            [[0, N.C5, 0.28, 1.6], [3, N.D5, 0.24, 1.2], [4, N.C5, 0.25, 1.4]]);
+          // Bar 2: A4 (F)
+          pushBar(tSlow, null,
+            [[0, N.F3, 0.14, 2.2], [2, N.C4, 0.12, 1.7], [4, N.F4, 0.11, 1.7]],
+            [[0, N.A4, 0.27, 2.4], [4, N.C5, 0.12, 1.2]]);
+          // Bar 3: C5. D5 C5 (F)
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 2.2], [2, N.C4, 0.12, 1.7], [4, N.A4, 0.11, 1.6]],
+            [[0, N.C5, 0.28, 1.6], [3, N.D5, 0.24, 1.2], [4, N.C5, 0.25, 1.4]]);
+          // Bar 4: A4 (F)
+          pushBar(tSlow, null,
+            [[0, N.F3, 0.14, 2.2], [2, N.C4, 0.12, 1.7], [4, N.F4, 0.11, 1.7]],
+            [[0, N.A4, 0.27, 2.4]]);
+          // Bar 5: G5 G5 (C7)
+          pushBar(tSlow, [N.C3, N.G3, N.E4],
+            [[0, N.C3, 0.15, 2.2], [2, N.G3, 0.12, 1.7], [4, N.Bb4, 0.1, 1.6]],
+            [[0, N.G5, 0.30, 1.8], [4, N.G5, 0.27, 1.4]]);
+          // Bar 6: E5 (C7)
+          pushBar(tSlow, null,
+            [[0, N.C3, 0.14, 2.2], [2, N.G3, 0.12, 1.7], [4, N.C4, 0.11, 1.6]],
+            [[0, N.E5, 0.28, 2.4]]);
+          // Bar 7: F5 F5 (F)
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 2.2], [2, N.C4, 0.12, 1.7], [4, N.A4, 0.11, 1.6]],
+            [[0, N.F5, 0.30, 1.8], [4, N.F5, 0.26, 1.4]]);
+          // Bar 8: C5 (F)
+          pushBar(tSlow, null,
+            [[0, N.F3, 0.14, 2.2], [2, N.C4, 0.12, 1.7], [4, N.F4, 0.11, 1.6]],
+            [[0, N.C5, 0.27, 2.4]]);
+          // Bar 9: D5 D5 (Bb)
+          pushBar(tSlow, [N.Bb3, N.F4, N.D4],
+            [[0, N.Bb3, 0.15, 2.2], [2, N.F4, 0.12, 1.7], [4, N.Bb4, 0.1, 1.6]],
+            [[0, N.D5, 0.29, 1.8], [4, N.D5, 0.26, 1.4]]);
+          // Bar 10: F5. E5 D5 (Bb)
+          pushBar(tSlow, null,
+            [[0, N.Bb3, 0.14, 2.2], [2, N.F4, 0.12, 1.7], [4, N.D4, 0.11, 1.6]],
+            [[0, N.F5, 0.29, 1.5], [3, N.E5, 0.24, 1.2], [4, N.D5, 0.26, 1.4]]);
+          // Bar 11: C5. D5 C5 (F)
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 2.2], [2, N.C4, 0.12, 1.7], [4, N.A4, 0.11, 1.6]],
+            [[0, N.C5, 0.28, 1.5], [3, N.D5, 0.24, 1.2], [4, N.C5, 0.25, 1.4]]);
+          // Bar 12: A4 (F)
+          pushBar(tSlow, null,
+            [[0, N.F3, 0.14, 2.2], [2, N.C4, 0.12, 1.7], [4, N.F4, 0.11, 1.6]],
+            [[0, N.A4, 0.26, 2.4]]);
+          // Bar 13: G5 G5 (C7)
+          pushBar(tSlow, [N.C3, N.G3, N.E4],
+            [[0, N.C3, 0.15, 2.2], [2, N.G3, 0.12, 1.7], [4, N.Bb4, 0.11, 1.6]],
+            [[0, N.G5, 0.31, 1.8], [4, N.G5, 0.28, 1.4]]);
+          // Bar 14: Bb5. G5 E5 (C7)
+          pushBar(tSlow, null,
+            [[0, N.C3, 0.14, 2.2], [2, N.G3, 0.12, 1.7], [4, N.E4, 0.11, 1.6]],
+            [[0, N.Bb5, 0.31, 1.6], [3, N.G5, 0.26, 1.2], [4, N.E5, 0.27, 1.5]]);
+          // Bar 15: F5 (F)
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 2.2], [2, N.C4, 0.12, 1.7], [4, N.A4, 0.12, 1.8]],
+            [[0, N.F5, 0.30, 2.6]]);
+          // Bar 16: A5 (F)
+          pushBar(tSlow, null,
+            [[0, N.F3, 0.14, 2.2], [2, N.C4, 0.12, 1.8], [4, N.F4, 0.11, 1.8]],
+            [[0, N.A5, 0.29, 2.6]]);
+          // Bar 17: F5 C5 A4 (F -> C7)
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.14, 2.0], [2, N.A3, 0.12, 1.6], [4, N.C4, 0.12, 1.6]],
+            [[0, N.F5, 0.27, 1.4], [2, N.C5, 0.25, 1.4], [4, N.A4, 0.24, 1.4]]);
+          // Bar 18: C5. Bb4 G4 (C7)
+          pushBar(tSlow, [N.C3, N.G3, N.Bb3],
+            [[0, N.C3, 0.14, 2.0], [2, N.G3, 0.12, 1.6], [4, N.C4, 0.11, 1.6]],
+            [[0, N.C5, 0.27, 1.5], [3, N.Bb4, 0.23, 1.2], [4, N.G4, 0.24, 1.6]]);
+          // Bar 19-20: F4 warm resolution + pickup C5 to Merry Christmas
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 2.6], [2, N.C4, 0.12, 2.2], [4, N.A4, 0.11, 2.2]],
+            [[0, N.F4, 0.26, 3.0], [0, N.F5, 0.16, 2.8]]);
+          pushBar(tSlow, null,
+            [[0, N.F3, 0.11, 2.0], [2, N.C4, 0.10, 1.8]],
+            [[4, N.C5, 0.26, 1.2]]); // Pickup beat 3
+
+          // Part B: "We Wish You a Merry Christmas" (Music-Box Waltz, Key of F)
+          const tWaltz = 0.245;
+          // Bar 1: F5 | F5 G5 F5 E5 (F)
+          pushBar(tWaltz, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 1.8], [2, N.C4, 0.12, 1.4], [4, N.A4, 0.11, 1.4]],
+            [[0, N.F5, 0.29, 1.3], [2, N.F5, 0.24, 0.9], [3, N.G5, 0.25, 0.9], [4, N.F5, 0.25, 0.9], [5, N.E5, 0.24, 0.9]]);
+          // Bar 2: D5 | D5 | D5 (Bb)
+          pushBar(tWaltz, [N.Bb3, N.F4, N.D4],
+            [[0, N.Bb3, 0.15, 1.8], [2, N.F4, 0.12, 1.4], [4, N.D4, 0.11, 1.4]],
+            [[0, N.D5, 0.28, 1.3], [2, N.D5, 0.25, 1.2], [4, N.D5, 0.26, 1.2]]);
+          // Bar 3: G5 | G5 A5 G5 F5 (C7)
+          pushBar(tWaltz, [N.C3, N.G3, N.E4],
+            [[0, N.C3, 0.15, 1.8], [2, N.G3, 0.12, 1.4], [4, N.E4, 0.11, 1.4]],
+            [[0, N.G5, 0.29, 1.3], [2, N.G5, 0.25, 0.9], [3, N.A5, 0.27, 0.9], [4, N.G5, 0.26, 0.9], [5, N.F5, 0.25, 0.9]]);
+          // Bar 4: E5 | C5 | C5 (C7)
+          pushBar(tWaltz, null,
+            [[0, N.C3, 0.14, 1.8], [2, N.G3, 0.12, 1.4], [4, N.C4, 0.11, 1.4]],
+            [[0, N.E5, 0.28, 1.3], [2, N.C5, 0.24, 1.2], [4, N.C5, 0.26, 1.2]]);
+          // Bar 5: A5 | A5 Bb5 A5 G5 (Dm / F)
+          pushBar(tWaltz, [N.D3, N.A3, N.F4],
+            [[0, N.D3, 0.15, 1.8], [2, N.A3, 0.12, 1.4], [4, N.F4, 0.11, 1.4]],
+            [[0, N.A5, 0.30, 1.3], [2, N.A5, 0.26, 0.9], [3, N.Bb5, 0.28, 0.9], [4, N.A5, 0.27, 0.9], [5, N.G5, 0.25, 0.9]]);
+          // Bar 6: F5 | D5 | C5 C5 (Bb)
+          pushBar(tWaltz, [N.Bb3, N.F4, N.D4],
+            [[0, N.Bb3, 0.15, 1.8], [2, N.F4, 0.12, 1.4], [4, N.D4, 0.11, 1.4]],
+            [[0, N.F5, 0.29, 1.3], [2, N.D5, 0.26, 1.3], [4, N.C5, 0.24, 0.9], [5, N.C5, 0.25, 0.9]]);
+          // Bar 7: D5 | G5 | E5 (Gm7 -> C7)
+          pushBar(tWaltz, [N.G3, N.D4, N.Bb3],
+            [[0, N.G3, 0.15, 1.8], [2, N.C3, 0.14, 1.5], [4, N.G3, 0.12, 1.5]],
+            [[0, N.D5, 0.28, 1.3], [2, N.G5, 0.29, 1.3], [4, N.E5, 0.28, 1.4]]);
+          // Bar 8: F5 (resolve, F)
+          pushBar(tWaltz, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 2.4], [2, N.C4, 0.12, 2.0], [4, N.A4, 0.11, 2.0]],
+            [[0, N.F5, 0.30, 2.6], [4, N.C5, 0.22, 1.3]]);
+          // Bar 9-12: "Good tidings we bring..."
+          pushBar(tWaltz, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.14, 1.8], [2, N.C4, 0.12, 1.5], [4, N.A4, 0.11, 1.5]],
+            [[0, N.F5, 0.27, 1.3], [2, N.F5, 0.26, 1.3], [4, N.F5, 0.27, 1.3]]);
+          pushBar(tWaltz, [N.C3, N.G3, N.E4],
+            [[0, N.C3, 0.14, 1.8], [2, N.G3, 0.12, 1.5], [4, N.E4, 0.11, 1.5]],
+            [[0, N.E5, 0.28, 2.0], [4, N.E5, 0.25, 1.3]]);
+          pushBar(tWaltz, [N.Bb3, N.F4, N.D4],
+            [[0, N.Bb3, 0.14, 1.8], [2, N.F4, 0.12, 1.5], [4, N.D4, 0.11, 1.5]],
+            [[0, N.F5, 0.28, 1.3], [2, N.E5, 0.26, 1.3], [4, N.D5, 0.27, 1.3]]);
+          pushBar(tWaltz, [N.C3, N.G3, N.C4],
+            [[0, N.C3, 0.15, 2.0], [2, N.G3, 0.12, 1.6], [4, N.C4, 0.11, 1.6]],
+            [[0, N.C5, 0.28, 2.1], [4, N.G5, 0.26, 1.2]]);
+          // Bar 13-16: "Good tidings for Christmas and a Happy New Year!"
+          pushBar(tWaltz, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 1.8], [2, N.C4, 0.12, 1.5], [4, N.A4, 0.11, 1.5]],
+            [[0, N.A5, 0.30, 1.3], [2, N.G5, 0.27, 1.2], [4, N.F5, 0.28, 1.3]]);
+          pushBar(tWaltz, [N.Bb3, N.F4, N.D4],
+            [[0, N.Bb3, 0.15, 1.8], [2, N.F4, 0.12, 1.5], [4, N.D4, 0.11, 1.5]],
+            [[0, N.C6, 0.29, 1.5], [2, N.C5, 0.24, 1.2], [4, N.C5, 0.24, 0.9], [5, N.C5, 0.25, 0.9]]);
+          pushBar(tWaltz, [N.G3, N.C3, N.E4],
+            [[0, N.G3, 0.15, 1.8], [2, N.C3, 0.14, 1.5], [4, N.G3, 0.12, 1.5]],
+            [[0, N.D5, 0.28, 1.3], [2, N.G5, 0.30, 1.3], [4, N.E5, 0.29, 1.5]]);
+          pushBar(tSlow, [N.F3, N.C4, N.A4],
+            [[0, N.F3, 0.15, 2.8], [2, N.C4, 0.12, 2.4], [4, N.A4, 0.12, 2.4]],
+            [[0, N.F5, 0.30, 3.2], [0, N.A5, 0.18, 3.0]]);
+
+          return events;
+        }
+
+        startMusic() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          if (!this.isPlaying) {
+            this.isPlaying = true;
+            this.stepIdx = 0;
+            this.nextNoteTime = ctx.currentTime + 0.18;
+            this.timerId = setInterval(() => this.scheduler(), 90);
+          }
+          if (!this.isMuted) {
+            const now = ctx.currentTime;
+            this.musicGain.gain.cancelScheduledValues(now);
+            this.musicGain.gain.setTargetAtTime(0.62, now, 0.55);
+          }
+          this.syncAudioUI();
+        }
+
+        swellMusic(level = 0.82) {
+          if (!this.ctx || this.isMuted || !this.isPlaying) return;
+          const now = this.ctx.currentTime;
+          this.musicGain.gain.cancelScheduledValues(now);
+          this.musicGain.gain.setTargetAtTime(level, now, 0.45);
+        }
+
+        scheduler() {
+          if (!this.ctx || !this.isPlaying) return;
+          const lookahead = 0.32;
+          while (this.nextNoteTime < this.ctx.currentTime + lookahead) {
+            const ev = this.sequence[this.stepIdx];
+            const t = this.nextNoteTime;
+            const human = (Math.random() - 0.5) * 0.008;
+            if (ev.pad) this.playPadChord(ev.pad, t, ev.dt * 11, 0.045);
+            for (const h of ev.harp) this.playHarpNote(h[1], t + human, h[2], h[3]);
+            for (const b of ev.box) this.playBoxNote(b[1], t + human, b[2], b[3]);
+            this.nextNoteTime += ev.dt;
+            this.stepIdx = (this.stepIdx + 1) % this.sequence.length;
+          }
+        }
+
+        toggleMute() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          if (!this.isPlaying) {
+            this.isMuted = false;
+            this.startMusic();
+            return;
+          }
+          this.isMuted = !this.isMuted;
+          const now = ctx.currentTime;
+          this.musicGain.gain.cancelScheduledValues(now);
+          this.musicGain.gain.setTargetAtTime(this.isMuted ? 0.0001 : 0.78, now, 0.12);
+          this.syncAudioUI();
+        }
+
+        syncAudioUI() {
+          const btn = document.getElementById('btn-audio');
+          if (!btn) return;
+          if (this.isPlaying && !this.isMuted) {
+            btn.classList.add('playing');
+            btn.classList.remove('muted');
+          } else {
+            btn.classList.remove('playing');
+            btn.classList.add('muted');
+          }
+        }
+
+        // Tactile SFX: Brittle Wax Seal Crack + Golden Chime
+        sfxWaxBreak() {
+          const ctx = this.ensureContext();
+          if (!ctx || this.isMuted) return;
+          const now = ctx.currentTime;
+
+          // 1) Crisp resin snap impulse
+          const bufLen = Math.floor(ctx.sampleRate * 0.14);
+          const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) {
+            const env = Math.exp(-i / (ctx.sampleRate * 0.018));
+            ch[i] = (Math.random() * 2 - 1) * env;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(1750, now);
+          bp.Q.value = 2.6;
+
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.85, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(this.sfxGain);
+          src.start(now);
+
+          // 2) Secondary tiny wax crumb clicks
+          [0.032, 0.075].forEach((offset, idx) => {
+            const o = ctx.createOscillator();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(680 + idx * 320, now + offset);
+            o.frequency.exponentialRampToValueAtTime(220, now + offset + 0.045);
+            const og = ctx.createGain();
+            og.gain.setValueAtTime(0.18, now + offset);
+            og.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.05);
+            o.connect(og);
+            og.connect(this.sfxGain);
+            o.start(now + offset);
+            o.stop(now + offset + 0.055);
+          });
+
+          // 3) Magical warm golden chime arpeggio
+          [77, 81, 84, 89].forEach((m, i) => {
+            this.playBoxNote(m, now + 0.06 + i * 0.055, 0.18, 1.5);
+          });
+        }
+
+        // Tactile SFX: Heavy Cotton Paper Rustle / Slide / Page Flip
+        sfxPaper(duration = 0.28, startFreq = 750, endFreq = 1650, gainVal = 0.24) {
+          const ctx = this.ensureContext();
+          if (!ctx || this.isMuted) return;
+          const now = ctx.currentTime;
+          const len = Math.floor(ctx.sampleRate * duration);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          let b0 = 0, b1 = 0;
+          for (let i = 0; i < len; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.92 * b0 + white * 0.08;
+            b1 = 0.65 * b1 + (white - b0) * 0.35;
+            const t = i / len;
+            const env = Math.sin(Math.PI * t) * (0.65 + 0.35 * Math.sin(t * 24));
+            data[i] = b1 * env;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(startFreq, now);
+          filter.frequency.exponentialRampToValueAtTime(endFreq, now + duration * 0.7);
+          filter.Q.value = 1.4;
+
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(gainVal, now);
+
+          src.connect(filter);
+          filter.connect(g);
+          g.connect(this.sfxGain);
+          src.start(now);
+        }
+
+        // Wish star sparkle chime
+        sfxSparkle() {
+          const ctx = this.ensureContext();
+          if (!ctx || this.isMuted) return;
+          const now = ctx.currentTime;
+          const pent = [77, 79, 81, 84, 86, 89];
+          for (let i = 0; i < 4; i++) {
+            const note = pent[Math.floor(Math.random() * pent.length)];
+            this.playBoxNote(note, now + i * 0.065, 0.16, 1.6);
+          }
+        }
+      }
+
+      const audio = new ChristmasAudioEngine();
+
+      /* =========================================================================
+       * 3. PROCEDURAL TEXTURE & PBR MATERIAL GENERATORS (NO EXTERNAL IMAGES)
+       * ========================================================================= */
+
+      // Deterministic hash noise for cotton paper fibers
+      function createPaperHeightData(w, h, intensity = 1.0) {
+        const data = new Float32Array(w * h);
+        let seed = 1337;
+        const rand = () => {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+        for (let i = 0; i < w * h; i++) {
+          data[i] = (rand() - 0.5) * 0.32 * intensity;
+        }
+        // Horizontal & vertical cotton fiber streaks
+        for (let f = 0; f < Math.floor((w * h) / 240); f++) {
+          const x0 = Math.floor(rand() * w);
+          const y0 = Math.floor(rand() * h);
+          const len = 6 + Math.floor(rand() * 18);
+          const horiz = rand() > 0.5;
+          const val = (rand() - 0.5) * 0.25 * intensity;
+          for (let k = 0; k < len; k++) {
+            const x = horiz ? (x0 + k) % w : x0;
+            const y = horiz ? y0 : (y0 + k) % h;
+            data[y * w + x] += val;
+          }
+        }
+        return data;
+      }
+
+      // Compute a real tangent-space Sobel normal map CanvasTexture from height array
+      function buildNormalMapFromHeight(heightArr, w, h, strength = 2.6) {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        const img = ctx.createImageData(w, h);
+        const d = img.data;
+
+        for (let y = 0; y < h; y++) {
+          const ym = Math.max(0, y - 1);
+          const yp = Math.min(h - 1, y + 1);
+          for (let x = 0; x < w; x++) {
+            const xm = Math.max(0, x - 1);
+            const xp = Math.min(w - 1, x + 1);
+
+            const tl = heightArr[ym * w + xm];
+            const t  = heightArr[ym * w + x];
+            const tr = heightArr[ym * w + xp];
+            const l  = heightArr[y * w + xm];
+            const r  = heightArr[y * w + xp];
+            const bl = heightArr[yp * w + xm];
+            const b  = heightArr[yp * w + x];
+            const br = heightArr[yp * w + xp];
+
+            const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+            const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+
+            let nx = -dx * strength;
+            let ny = -dy * strength;
+            let nz = 1.0;
+            const inv = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+            nx *= inv; ny *= inv; nz *= inv;
+
+            const idx = (y * w + x) * 4;
+            d[idx]     = Math.round((nx * 0.5 + 0.5) * 255);
+            d[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+            d[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+            d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      // Build complete PBR set (map, metalnessMap, roughnessMap, normalMap) for a hot-foiled card page
+      function buildFoilPageMaterial(w, h, baseHex, drawInkFn, drawFoilFn, envMap, options = {}) {
+        const paperCanvas = document.createElement('canvas');
+        paperCanvas.width = w;
+        paperCanvas.height = h;
+        const pCtx = paperCanvas.getContext('2d');
+
+        // Base cotton paper fill + gentle organic warmth gradient
+        pCtx.fillStyle = baseHex;
+        pCtx.fillRect(0, 0, w, h);
+
+        const grad = pCtx.createRadialGradient(w * 0.5, h * 0.42, w * 0.08, w * 0.5, h * 0.5, w * 0.85);
+        grad.addColorStop(0, 'rgba(255, 248, 232, 0.06)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0.11)');
+        pCtx.fillStyle = grad;
+        pCtx.fillRect(0, 0, w, h);
+
+        // Subtle paper grain specks
+        pCtx.fillStyle = options.darkPaper ? 'rgba(255,255,255,0.018)' : 'rgba(90,72,48,0.025)';
+        for (let i = 0; i < 2400; i++) {
+          const rx = (i * 7919) % w;
+          const ry = (i * 104729) % h;
+          pCtx.fillRect(rx, ry, 2, 1);
+        }
+
+        // Draw non-metallic ink artwork
+        if (drawInkFn) drawInkFn(pCtx, w, h);
+
+        // Foil mask canvas (white = 24k hot gold foil)
+        const foilCanvas = document.createElement('canvas');
+        foilCanvas.width = w;
+        foilCanvas.height = h;
+        const fCtx = foilCanvas.getContext('2d');
+        fCtx.fillStyle = '#000000';
+        fCtx.fillRect(0, 0, w, h);
+        if (drawFoilFn) drawFoilFn(fCtx, w, h);
+
+        // Softly blurred copy of foil mask for bevel heightmap
+        const blurCanvas = document.createElement('canvas');
+        blurCanvas.width = w;
+        blurCanvas.height = h;
+        const bCtx = blurCanvas.getContext('2d');
+        bCtx.filter = 'blur(1.4px)';
+        bCtx.drawImage(foilCanvas, 0, 0);
+
+        const pImg = pCtx.getImageData(0, 0, w, h);
+        const fImg = fCtx.getImageData(0, 0, w, h);
+        const bImg = bCtx.getImageData(0, 0, w, h);
+
+        const metalCanvas = document.createElement('canvas');
+        metalCanvas.width = w; metalCanvas.height = h;
+        const mCtx = metalCanvas.getContext('2d');
+        const mImg = mCtx.createImageData(w, h);
+
+        const roughCanvas = document.createElement('canvas');
+        roughCanvas.width = w; roughCanvas.height = h;
+        const rCtx = roughCanvas.getContext('2d');
+        const rImg = rCtx.createImageData(w, h);
+
+        // Downscaled heightmap for crisp Sobel normal map (fine subtle cotton grain + crisp foil emboss)
+        const nw = w >> 1;
+        const nh = h >> 1;
+        const heightArr = createPaperHeightData(nw, nh, 0.16);
+
+        const pd = pImg.data;
+        const fd = fImg.data;
+        const bd = bImg.data;
+        const md = mImg.data;
+        const rd = rImg.data;
+
+        for (let y = 0; y < h; y++) {
+          const ny = y >> 1;
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const foil = fd[idx] / 255; // 0..1
+
+            if (foil > 0.01) {
+              // Subtle micro-brushed 24k champagne gold variation
+              const brush = Math.sin(x * 0.17 + y * 0.05) * 9 + Math.cos((x - y) * 0.09) * 6;
+              const gr = Math.min(255, Math.max(0, 246 + brush));
+              const gg = Math.min(255, Math.max(0, 206 + brush * 0.85));
+              const gb = Math.min(255, Math.max(0, 108 + brush * 0.45));
+
+              pd[idx]     = Math.round(pd[idx] * (1 - foil) + gr * foil);
+              pd[idx + 1] = Math.round(pd[idx + 1] * (1 - foil) + gg * foil);
+              pd[idx + 2] = Math.round(pd[idx + 2] * (1 - foil) + gb * foil);
+            }
+
+            // Metalness: 0 on cotton paper, 1.0 on gold foil
+            const mv = Math.round(foil * 255);
+            md[idx] = md[idx + 1] = md[idx + 2] = mv;
+            md[idx + 3] = 255;
+
+            // Roughness: velvety matte 0.94 on cotton paper, mirror-satin 0.12 on gold foil!
+            const microVar = ((x * 37 + y * 17) & 7) - 3;
+            const rv = Math.round((1 - foil) * (240 + microVar) + foil * (30 + microVar * 0.5));
+            const rClamp = Math.min(255, Math.max(16, rv));
+            rd[idx] = rd[idx + 1] = rd[idx + 2] = rClamp;
+            rd[idx + 3] = 255;
+
+            // Accumulate crisp embossed height into normal map array
+            if ((x & 1) === 0 && (y & 1) === 0) {
+              const bh = bd[idx] / 255;
+              heightArr[ny * nw + (x >> 1)] += bh * 0.95;
+            }
+          }
+        }
+
+        pCtx.putImageData(pImg, 0, 0);
+        mCtx.putImageData(mImg, 0, 0);
+        rCtx.putImageData(rImg, 0, 0);
+
+        const mapTex = new THREE.CanvasTexture(paperCanvas);
+        mapTex.encoding = THREE.sRGBEncoding;
+        mapTex.anisotropy = 8;
+
+        const metalTex = new THREE.CanvasTexture(metalCanvas);
+        metalTex.anisotropy = 4;
+
+        const roughTex = new THREE.CanvasTexture(roughCanvas);
+        roughTex.anisotropy = 4;
+
+        const normalTex = buildNormalMapFromHeight(heightArr, nw, nh, 2.1);
+
+        return new THREE.MeshPhysicalMaterial({
+          map: mapTex,
+          metalnessMap: metalTex,
+          roughnessMap: roughTex,
+          normalMap: normalTex,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          metalness: 1.0,
+          roughness: 1.0,
+          envMap: envMap,
+          envMapIntensity: 2.55,
+          clearcoat: 0.85,
+          clearcoatMap: metalTex,
+          clearcoatRoughness: 0.14
+        });
+      }
+
+      // Helper drawing ornaments onto Canvas2D
+      function drawEightPointStar(ctx, cx, cy, outerR, innerR, color = '#ffffff') {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const r = i % 2 === 0 ? (i % 4 === 0 ? outerR : outerR * 0.62) : innerR;
+          const a = (i * Math.PI) / 8 - Math.PI / 2;
+          const x = Math.cos(a) * r;
+          const y = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawSnowflake(ctx, cx, cy, r, lw = 2.2) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = lw;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          ctx.rotate(Math.PI / 3);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, -r);
+          ctx.moveTo(0, -r * 0.56);
+          ctx.lineTo(-r * 0.24, -r * 0.78);
+          ctx.moveTo(0, -r * 0.56);
+          ctx.lineTo(r * 0.24, -r * 0.78);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawCornerFiligree(ctx, x, y, sx, sy, size = 70) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sx, sy);
+        ctx.strokeStyle = '#ffffff';
+        ctx.fillStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, size);
+        ctx.lineTo(0, 14);
+        ctx.quadraticCurveTo(0, 0, 14, 0);
+        ctx.lineTo(size, 0);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(10, size * 0.72);
+        ctx.lineTo(10, 18);
+        ctx.quadraticCurveTo(10, 10, 18, 10);
+        ctx.lineTo(size * 0.72, 10);
+        ctx.stroke();
+
+        drawEightPointStar(ctx, 24, 24, 10, 3.2, '#ffffff');
+        ctx.restore();
+      }
+
+      function drawOrnateFrame(ctx, w, h, pad = 42) {
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.2;
+        ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(pad + 11, pad + 11, w - (pad + 11) * 2, h - (pad + 11) * 2);
+        drawCornerFiligree(ctx, pad + 18, pad + 18, 1, 1, 56);
+        drawCornerFiligree(ctx, w - pad - 18, pad + 18, -1, 1, 56);
+        drawCornerFiligree(ctx, pad + 18, h - pad - 18, 1, -1, 56);
+        drawCornerFiligree(ctx, w - pad - 18, h - pad - 18, -1, -1, 56);
+        ctx.restore();
+      }
+
+      // Studio & Candlelight Environment Map for Photorealistic 24k Gold Foil Reflections
+      function createCandleStudioEnvMap(renderer) {
+        const w = 1024, h = 512;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+
+        // Deep nocturnal emerald-espresso studio shell
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#13241c');
+        bg.addColorStop(0.45, '#1d1c16');
+        bg.addColorStop(0.55, '#0b140f');
+        bg.addColorStop(1, '#060c09');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Bright warm specular softbox bands (what makes metallic gold foil FLASH when tilted!)
+        const drawGlow = (x, y, rx, ry, inner, mid) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(rx / ry, 1);
+          const g = ctx.createRadialGradient(0, 0, ry * 0.05, 0, 0, ry);
+          g.addColorStop(0, inner);
+          g.addColorStop(0.35, mid);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, ry, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+
+        // Overhead warm champagne light strip
+        drawGlow(w * 0.28, h * 0.24, 240, 75, '#fffcf0', 'rgba(255, 224, 150, 0.72)');
+        drawGlow(w * 0.72, h * 0.28, 220, 68, '#fff7dc', 'rgba(255, 198, 110, 0.65)');
+        // Diagonal golden ribbon reflections
+        drawGlow(w * 0.50, h * 0.44, 340, 42, '#ffffff', 'rgba(255, 232, 168, 0.75)');
+        drawGlow(w * 0.14, h * 0.54, 150, 58, '#fff2cc', 'rgba(255, 185, 92, 0.55)');
+        drawGlow(w * 0.86, h * 0.52, 160, 52, '#fff5da', 'rgba(245, 210, 140, 0.55)');
+        // Subtle cool moonlight accent strip for crisp metallic contrast
+        drawGlow(w * 0.50, h * 0.14, 260, 36, '#eef8ff', 'rgba(180, 220, 255, 0.32)');
+
+        // Scattered fairy-light sparkle dots
+        for (let i = 0; i < 42; i++) {
+          const sx = ((i * 197) % w);
+          const sy = 50 + ((i * 89) % (h * 0.65));
+          const sr = 6 + (i % 5) * 4;
+          drawGlow(sx, sy, sr, sr, '#fffdf4', 'rgba(255, 212, 130, 0.6)');
+        }
+
+        const eqTex = new THREE.CanvasTexture(c);
+        eqTex.mapping = THREE.EquirectangularReflectionMapping;
+        eqTex.encoding = THREE.sRGBEncoding;
+
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        pmrem.compileEquirectangularShader();
+        const envRT = pmrem.fromEquirectangular(eqTex);
+        eqTex.dispose();
+        pmrem.dispose();
+        return envRT.texture;
+      }
+
+      // Burgundy Cotton Paper Material for Envelope Outside
+      function createEnvelopeExteriorMaterial(envMap, withPocketCreases = false) {
+        const w = 512, h = 512;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+
+        // Deep luxurious burgundy-oxblood cotton paper
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#5a111d');
+        g.addColorStop(0.5, '#480c16');
+        g.addColorStop(1, '#360810');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+
+        // Delicate cotton fiber flecks
+        for (let i = 0; i < 2800; i++) {
+          const rx = (i * 4219) % w;
+          const ry = (i * 9371) % h;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,215,205,0.022)' : 'rgba(12,0,4,0.045)';
+          ctx.fillRect(rx, ry, 2, 1);
+        }
+
+        if (withPocketCreases) {
+          // Subtle folded envelope wing shadows
+          ctx.save();
+          ctx.strokeStyle = 'rgba(18, 2, 6, 0.5)';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(0, h);
+          ctx.lineTo(w * 0.5, h * 0.46);
+          ctx.lineTo(w, h);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 200, 180, 0.08)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(4, h);
+          ctx.lineTo(w * 0.5, h * 0.468);
+          ctx.lineTo(w - 4, h);
+          ctx.stroke();
+
+          // Subtle antique gold hairline border
+          ctx.strokeStyle = 'rgba(231, 194, 114, 0.36)';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(18, 18, w - 36, h - 36);
+          ctx.restore();
+        }
+
+        const map = new THREE.CanvasTexture(c);
+        map.encoding = THREE.sRGBEncoding;
+        map.anisotropy = 4;
+
+        const height = createPaperHeightData(256, 256, 0.36);
+        const normal = buildNormalMapFromHeight(height, 256, 256, 1.5);
+
+        return new THREE.MeshStandardMaterial({
+          map,
+          normalMap: normal,
+          normalScale: new THREE.Vector2(0.24, 0.24),
+          roughness: 0.92,
+          metalness: 0.02,
+          envMap,
+          envMapIntensity: 0.42
+        });
+      }
+
+      // Ornate Champagne & 24k Gold Patterned Envelope Inner Liner (tileable!)
+      function createEnvelopeLinerMaterial(envMap) {
+        const mat = buildFoilPageMaterial(
+          512, 512, '#ebe0c8',
+          (ctx, w, h) => {
+            ctx.strokeStyle = 'rgba(155, 124, 72, 0.20)';
+            ctx.lineWidth = 1.2;
+            const step = 64;
+            for (let x = -h; x < w + h; x += step) {
+              ctx.beginPath();
+              ctx.moveTo(x, 0); ctx.lineTo(x + h, h);
+              ctx.moveTo(x + h, 0); ctx.lineTo(x, h);
+              ctx.stroke();
+            }
+          },
+          (ctx, w, h) => {
+            const step = 64;
+            for (let y = 32; y < h; y += step) {
+              for (let x = 32; x < w; x += step) {
+                if (((x + y) / step) % 2 === 0) {
+                  drawSnowflake(ctx, x, y, 16, 1.8);
+                } else {
+                  drawEightPointStar(ctx, x, y, 10, 3.2);
+                }
+              }
+            }
+          },
+          envMap,
+          { darkPaper: false }
+        );
+        ['map', 'metalnessMap', 'roughnessMap', 'normalMap'].forEach(k => {
+          if (mat[k]) {
+            mat[k].wrapS = THREE.RepeatWrapping;
+            mat[k].wrapT = THREE.RepeatWrapping;
+          }
+        });
+        return mat;
+      }
+
+      // Wax Seal Sculpted Stamp Texture (Rich Garnet Crimson Wax + Gold-Dusted Star Relief)
+      function createWaxSealMaterial(envMap) {
+        const size = 512;
+        const hCanvas = document.createElement('canvas');
+        hCanvas.width = size; hCanvas.height = size;
+        const hCtx = hCanvas.getContext('2d');
+        hCtx.fillStyle = '#454545';
+        hCtx.fillRect(0, 0, size, size);
+
+        const cx = size / 2, cy = size / 2;
+
+        // Outer raised wax puddle ring
+        hCtx.strokeStyle = '#ffffff';
+        hCtx.lineWidth = 22;
+        hCtx.beginPath();
+        hCtx.arc(cx, cy, 198, 0, Math.PI * 2);
+        hCtx.stroke();
+
+        // Recessed stamp basin
+        hCtx.fillStyle = '#202020';
+        hCtx.beginPath();
+        hCtx.arc(cx, cy, 180, 0, Math.PI * 2);
+        hCtx.fill();
+
+        // Beaded inner circle
+        hCtx.fillStyle = '#dcdcdc';
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2;
+          hCtx.beginPath();
+          hCtx.arc(cx + Math.cos(a) * 154, cy + Math.sin(a) * 154, 5.5, 0, Math.PI * 2);
+          hCtx.fill();
+        }
+
+        // Raised 8-point North Star centerpiece
+        drawEightPointStar(hCtx, cx, cy, 114, 30, '#f2f2f2');
+        hCtx.strokeStyle = '#e5e5e5';
+        hCtx.lineWidth = 6;
+        hCtx.beginPath();
+        hCtx.arc(cx, cy, 134, 0, Math.PI * 2);
+        hCtx.stroke();
+
+        const bCanvas = document.createElement('canvas');
+        bCanvas.width = size; bCanvas.height = size;
+        const bCtx = bCanvas.getContext('2d');
+        bCtx.filter = 'blur(2.2px)';
+        bCtx.drawImage(hCanvas, 0, 0);
+
+        const bImg = bCtx.getImageData(0, 0, size, size).data;
+        const heightArr = new Float32Array(256 * 256);
+        for (let y = 0; y < 256; y++) {
+          for (let x = 0; x < 256; x++) {
+            const idx = ((y * 2) * size + (x * 2)) * 4;
+            heightArr[y * 256 + x] = bImg[idx] / 255;
+          }
+        }
+        const normalMap = buildNormalMapFromHeight(heightArr, 256, 256, 3.2);
+
+        // Albedo: Rich deep ruby-garnet sealing wax with subtle gold mica on raised ridges
+        const aCanvas = document.createElement('canvas');
+        aCanvas.width = size; aCanvas.height = size;
+        const aCtx = aCanvas.getContext('2d');
+        const ag = aCtx.createRadialGradient(cx - 35, cy - 35, 16, cx, cy, 240);
+        ag.addColorStop(0, '#961220');
+        ag.addColorStop(0.62, '#730a16');
+        ag.addColorStop(1, '#47050c');
+        aCtx.fillStyle = ag;
+        aCtx.fillRect(0, 0, size, size);
+
+        // Recessed basin slightly deeper crimson for sculptural contrast
+        aCtx.fillStyle = 'rgba(42, 2, 8, 0.34)';
+        aCtx.beginPath();
+        aCtx.arc(cx, cy, 174, 0, Math.PI * 2);
+        aCtx.fill();
+
+        // Subtle warm antique gold mica rubbed on raised beads & ring
+        aCtx.save();
+        aCtx.globalAlpha = 0.52;
+        aCtx.fillStyle = '#e7be62';
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2;
+          aCtx.beginPath();
+          aCtx.arc(cx + Math.cos(a) * 154, cy + Math.sin(a) * 154, 4.5, 0, Math.PI * 2);
+          aCtx.fill();
+        }
+        aCtx.strokeStyle = '#e7be62';
+        aCtx.lineWidth = 4;
+        aCtx.beginPath();
+        aCtx.arc(cx, cy, 134, 0, Math.PI * 2);
+        aCtx.stroke();
+        aCtx.restore();
+
+        const map = new THREE.CanvasTexture(aCanvas);
+        map.encoding = THREE.sRGBEncoding;
+
+        return new THREE.MeshPhysicalMaterial({
+          map,
+          normalMap,
+          normalScale: new THREE.Vector2(1.05, 1.05),
+          roughness: 0.42,
+          metalness: 0.04,
+          clearcoat: 0.26,
+          clearcoatRoughness: 0.38,
+          envMap,
+          envMapIntensity: 0.52
+        });
+      }
+
+      /* =========================================================================
+       * 4. CARD PAGE ARTWORK GENERATORS (ALL PROCEDURAL + 24K GOLD FOIL)
+       * ========================================================================= */
+      const PAGE_W = 860;
+      const PAGE_H = 1192;
+
+      // FRONT COVER: Deep Pine Emerald + 24k Embossed Gold Foil Pine, Star & Calligraphy
+      function createFrontCoverMaterial(envMap) {
+        return buildFoilPageMaterial(
+          PAGE_W, PAGE_H, '#102920',
+          (ctx, w, h) => {
+            // Subtle dark emerald radial depth & fine pine aura
+            const g = ctx.createRadialGradient(w * 0.5, h * 0.42, 40, w * 0.5, h * 0.45, w * 0.65);
+            g.addColorStop(0, 'rgba(34, 82, 62, 0.34)');
+            g.addColorStop(1, 'rgba(5, 16, 12, 0.42)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+          },
+          (ctx, w, h) => {
+            const cx = w / 2;
+            drawOrnateFrame(ctx, w, h, 46);
+
+            // Radiant North Star at top center
+            const starY = 232;
+            ctx.save();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.6;
+            for (let i = 0; i < 16; i++) {
+              const a = (i / 16) * Math.PI * 2;
+              const r1 = 54;
+              const r2 = i % 2 === 0 ? 110 : 78;
+              ctx.beginPath();
+              ctx.moveTo(cx + Math.cos(a) * r1, starY + Math.sin(a) * r1);
+              ctx.lineTo(cx + Math.cos(a) * r2, starY + Math.sin(a) * r2);
+              ctx.stroke();
+            }
+            ctx.restore();
+            drawEightPointStar(ctx, cx, starY, 52, 14);
+
+            // Stylized Botanical Art-Deco Christmas Pine Tree in Gold Foil
+            const treeTop = 300;
+            const treeBot = 740;
+            ctx.save();
+            ctx.strokeStyle = '#ffffff';
+            ctx.fillStyle = '#ffffff';
+            ctx.lineCap = 'round';
+
+            // Delicate central trunk line
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(cx, treeTop);
+            ctx.lineTo(cx, treeBot + 36);
+            ctx.stroke();
+
+            // Layered symmetrical evergreen boughs
+            const tiers = 9;
+            for (let t = 0; t < tiers; t++) {
+              const p = t / (tiers - 1);
+              const ty = treeTop + 28 + p * (treeBot - treeTop - 40);
+              const span = 44 + p * 195;
+              const droop = 22 + p * 34;
+
+              ctx.lineWidth = 3.2 - p * 0.4;
+              ctx.beginPath();
+              ctx.moveTo(cx, ty - 14);
+              ctx.quadraticCurveTo(cx - span * 0.48, ty + droop * 0.45, cx - span, ty + droop);
+              ctx.moveTo(cx, ty - 14);
+              ctx.quadraticCurveTo(cx + span * 0.48, ty + droop * 0.45, cx + span, ty + droop);
+              ctx.stroke();
+
+              // Fine pine needle offshoots
+              ctx.lineWidth = 1.7;
+              const needles = 3 + Math.floor(p * 4);
+              for (let k = 1; k <= needles; k++) {
+                const f = k / (needles + 1);
+                const nx = span * f;
+                const ny = ty - 14 + droop * (f * 0.92);
+                ctx.beginPath();
+                ctx.moveTo(cx - nx, ny);
+                ctx.lineTo(cx - nx - 12, ny + 18);
+                ctx.moveTo(cx + nx, ny);
+                ctx.lineTo(cx + nx + 12, ny + 18);
+                ctx.stroke();
+              }
+
+              // Hanging golden ornament bauble/star on alternate bough tips
+              if (t % 2 === 1) {
+                drawEightPointStar(ctx, cx - span * 0.72, ty + droop + 12, 11, 3.5);
+                drawEightPointStar(ctx, cx + span * 0.72, ty + droop + 12, 11, 3.5);
+              } else if (t > 0) {
+                ctx.beginPath();
+                ctx.arc(cx - span * 0.46, ty + droop * 0.62, 5.5, 0, Math.PI * 2);
+                ctx.arc(cx + span * 0.46, ty + droop * 0.62, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+
+            // Tree base pedestal arc
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(cx - 105, treeBot + 36);
+            ctx.quadraticCurveTo(cx, treeBot + 22, cx + 105, treeBot + 36);
+            ctx.stroke();
+
+            // Gentle drifting gold snow dots & snowflakes around tree
+            const flakes = [
+              [175, 290, 22], [685, 310, 20], [150, 520, 16], [710, 500, 18],
+              [195, 685, 14], [665, 675, 15]
+            ];
+            flakes.forEach(([fx, fy, fr]) => drawSnowflake(ctx, fx, fy, fr, 2.0));
+
+            const dots = [
+              [240, 205], [620, 210], [280, 390], [585, 380], [220, 440],
+              [645, 435], [160, 620], [695, 610], [270, 740], [590, 735]
+            ];
+            dots.forEach(([dx, dy]) => {
+              ctx.beginPath();
+              ctx.arc(dx, dy, 3.8, 0, Math.PI * 2);
+              ctx.fill();
+            });
+            ctx.restore();
+
+            // Embossed 24k Gold Foil Typography
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            ctx.font = '600 58px Georgia, "Times New Roman", "Songti SC", serif';
+            ctx.fillText('MERRY CHRISTMAS', cx, 855);
+
+            // Elegant divider line with diamond
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - 210, 912);
+            ctx.lineTo(cx - 24, 912);
+            ctx.moveTo(cx + 24, 912);
+            ctx.lineTo(cx + 210, 912);
+            ctx.stroke();
+            drawEightPointStar(ctx, cx, 912, 13, 4);
+
+            ctx.font = '600 50px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif';
+            ctx.fillText('圣 诞 快 乐', cx, 982);
+
+            ctx.font = '500 22px Georgia, "Times New Roman", serif';
+            ctx.fillText('W I N T E R  ·  2 0 2 6', cx, 1054);
+            ctx.restore();
+          },
+          envMap,
+          { darkPaper: true }
+        );
+      }
+
+      // INSIDE FRONT COVER (Left side of Spread 1): Deep Emerald Linen + Minimalist Gold Crest
+      function createInsideCoverMaterial(envMap) {
+        return buildFoilPageMaterial(
+          PAGE_W, PAGE_H, '#112a21',
+          null,
+          (ctx, w, h) => {
+            const cx = w / 2;
+            drawOrnateFrame(ctx, w, h, 56);
+            drawSnowflake(ctx, cx, 470, 62, 2.4);
+            drawEightPointStar(ctx, cx, 470, 22, 7);
+
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '500 34px "Songti SC", "STSong", "Noto Serif SC", serif';
+            ctx.fillText('冬 藏 暖 意', cx, 615);
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(cx - 90, 662);
+            ctx.lineTo(cx + 90, 662);
+            ctx.stroke();
+
+            ctx.font = 'italic 22px Georgia, serif';
+            ctx.fillText('May every snowy night glow softly', cx, 706);
+            ctx.restore();
+          },
+          envMap,
+          { darkPaper: true }
+        );
+      }
+
+      // PAGE 1 (Middle Leaf Front — Right side of Spread 1): Illustrated Winter Cabin Arch + Gold Epigraph
+      function createPage1Material(envMap) {
+        return buildFoilPageMaterial(
+          PAGE_W, PAGE_H, '#f8f2e4',
+          (ctx, w, h) => {
+            const cx = w / 2;
+            const archX = 128, archY = 135, archW = w - 256, archH = 620, archR = archW / 2;
+
+            // Clipped midnight winter snowscape inside arched window
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(archX, archY + archH);
+            ctx.lineTo(archX, archY + archR);
+            ctx.arc(cx, archY + archR, archR, Math.PI, 0, false);
+            ctx.lineTo(archX + archW, archY + archH);
+            ctx.closePath();
+            ctx.clip();
+
+            // Winter twilight sky (deep velvety pine-indigo)
+            const sky = ctx.createLinearGradient(0, archY, 0, archY + archH);
+            sky.addColorStop(0, '#071514');
+            sky.addColorStop(0.55, '#102925');
+            sky.addColorStop(1, '#1c3e36');
+            ctx.fillStyle = sky;
+            ctx.fillRect(archX, archY, archW, archH);
+
+            // Soft moonlight halo
+            const moonGlow = ctx.createRadialGradient(cx + 115, archY + 145, 10, cx + 115, archY + 145, 155);
+            moonGlow.addColorStop(0, 'rgba(255, 238, 192, 0.34)');
+            moonGlow.addColorStop(1, 'rgba(255, 238, 192, 0)');
+            ctx.fillStyle = moonGlow;
+            ctx.fillRect(archX, archY, archW, archH);
+
+            // Distant snowy hills (soft twilight blue-cream shading)
+            ctx.fillStyle = '#c5d2cb';
+            ctx.beginPath();
+            ctx.moveTo(archX, archY + archH);
+            ctx.quadraticCurveTo(cx - 120, archY + 410, cx + 40, archY + 470);
+            ctx.quadraticCurveTo(cx + 180, archY + 515, archX + archW, archY + 430);
+            ctx.lineTo(archX + archW, archY + archH);
+            ctx.closePath();
+            ctx.fill();
+
+            // Foreground snow slope
+            ctx.fillStyle = '#e7e2d5';
+            ctx.beginPath();
+            ctx.moveTo(archX, archY + archH);
+            ctx.quadraticCurveTo(cx + 60, archY + 475, archX + archW, archY + 530);
+            ctx.lineTo(archX + archW, archY + archH);
+            ctx.closePath();
+            ctx.fill();
+
+            // Layered pine tree silhouettes
+            const drawPine = (px, py, ph, col) => {
+              ctx.fillStyle = col;
+              for (let k = 0; k < 4; k++) {
+                const topY = py - ph + k * (ph * 0.21);
+                const bw = (ph * 0.22) + k * (ph * 0.11);
+                const bh = ph * 0.34;
+                ctx.beginPath();
+                ctx.moveTo(px, topY);
+                ctx.lineTo(px - bw, topY + bh);
+                ctx.lineTo(px + bw, topY + bh);
+                ctx.closePath();
+                ctx.fill();
+              }
+            };
+            drawPine(archX + 82, archY + 495, 165, '#122b23');
+            drawPine(archX + 152, archY + 515, 130, '#18382e');
+            drawPine(archX + archW - 92, archY + 505, 175, '#122b23');
+            drawPine(archX + archW - 155, archY + 490, 125, '#1c3e33');
+
+            // Cozy little winter cabin with glowing amber windows
+            const cabX = cx - 44, cabY = archY + 448;
+            ctx.fillStyle = '#3b241d';
+            ctx.fillRect(cabX, cabY, 88, 62);
+            // Chimney + gentle smoke
+            ctx.fillRect(cabX + 62, cabY - 36, 14, 34);
+            ctx.strokeStyle = 'rgba(244, 238, 224, 0.36)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(cabX + 69, cabY - 40);
+            ctx.bezierCurveTo(cabX + 60, cabY - 72, cabX + 86, cabY - 94, cabX + 74, cabY - 126);
+            ctx.stroke();
+            // Snow-laden roof
+            ctx.fillStyle = '#f8f5ec';
+            ctx.beginPath();
+            ctx.moveTo(cabX - 16, cabY + 4);
+            ctx.lineTo(cabX + 44, cabY - 40);
+            ctx.lineTo(cabX + 104, cabY + 4);
+            ctx.closePath();
+            ctx.fill();
+
+            // Warm lantern glow from cabin windows
+            const winGlow = ctx.createRadialGradient(cabX + 44, cabY + 32, 6, cabX + 44, cabY + 32, 85);
+            winGlow.addColorStop(0, 'rgba(255, 206, 108, 0.65)');
+            winGlow.addColorStop(1, 'rgba(255, 180, 70, 0)');
+            ctx.fillStyle = winGlow;
+            ctx.fillRect(cabX - 50, cabY - 20, 190, 140);
+
+            ctx.fillStyle = '#ffdf88';
+            ctx.fillRect(cabX + 16, cabY + 20, 20, 22);
+            ctx.fillRect(cabX + 52, cabY + 20, 20, 22);
+
+            // Soft falling snow specks
+            ctx.fillStyle = 'rgba(255, 250, 240, 0.72)';
+            for (let i = 0; i < 65; i++) {
+              const sx = archX + ((i * 97) % archW);
+              const sy = archY + ((i * 151) % (archH - 90));
+              const sr = 1.5 + (i % 3) * 1.1;
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+
+            // Subtle dark ink subtitle
+            ctx.save();
+            ctx.fillStyle = '#3b4a42';
+            ctx.textAlign = 'center';
+            ctx.font = 'italic 24px Georgia, serif';
+            ctx.fillText('Silent snow, gentle light', cx, 962);
+            ctx.restore();
+          },
+          (ctx, w, h) => {
+            const cx = w / 2;
+            const archX = 128, archY = 135, archW = w - 256, archH = 620, archR = archW / 2;
+            drawOrnateFrame(ctx, w, h, 46);
+
+            // Gold foil arch border around winter illustration
+            ctx.save();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(archX, archY + archH);
+            ctx.lineTo(archX, archY + archR);
+            ctx.arc(cx, archY + archR, archR, Math.PI, 0, false);
+            ctx.lineTo(archX + archW, archY + archH);
+            ctx.closePath();
+            ctx.stroke();
+
+            // Gold foil crescent moon & stars inside arch
+            const mx = cx + 115, my = archY + 145;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(mx, my, 34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.beginPath();
+            ctx.arc(mx + 14, my - 8, 30, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+
+            drawEightPointStar(ctx, cx - 105, archY + 170, 22, 6);
+            drawEightPointStar(ctx, cx - 15, archY + 115, 16, 4.5);
+            drawEightPointStar(ctx, cx + 175, archY + 245, 14, 4);
+
+            // Embossed Gold Foil Chinese Epigraph
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '600 44px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif';
+            ctx.fillText('雪 落 无 声 ， 暖 意 有 光', cx, 872);
+
+            // Delicate centered page-turn hint flourish well clear of corner filigree
+            ctx.font = '500 22px "Songti SC", "PingFang SC", serif';
+            ctx.fillText('✦ 轻 翻 阅 读 祝 福 ›', cx, 1054);
+            ctx.restore();
+          },
+          envMap,
+          { darkPaper: false }
+        );
+      }
+
+      // PAGE 2 (Middle Leaf Back — Left side of Main Spread): Botanical Gold Wreath Backdrop for 3D Pop-Up Pine
+      function createPage2Material(envMap) {
+        return buildFoilPageMaterial(
+          PAGE_W, PAGE_H, '#f8f2e4',
+          (ctx, w, h) => {
+            const cx = w / 2, cy = 490;
+            // Soft winter-mist radial watercolor wash + gentle contact shadow behind the 3D pop-up tree
+            const wash = ctx.createRadialGradient(cx, cy, 20, cx, cy, 310);
+            wash.addColorStop(0, 'rgba(202, 218, 206, 0.56)');
+            wash.addColorStop(0.55, 'rgba(232, 222, 198, 0.30)');
+            wash.addColorStop(1, 'rgba(248, 242, 228, 0)');
+            ctx.fillStyle = wash;
+            ctx.fillRect(60, 120, w - 120, 740);
+
+            const shadow = ctx.createRadialGradient(cx + 12, cy + 160, 10, cx + 12, cy + 160, 175);
+            shadow.addColorStop(0, 'rgba(28, 44, 36, 0.18)');
+            shadow.addColorStop(1, 'rgba(28, 44, 36, 0)');
+            ctx.fillStyle = shadow;
+            ctx.fillRect(cx - 200, cy + 60, 420, 220);
+
+            ctx.fillStyle = '#36463e';
+            ctx.textAlign = 'center';
+            ctx.font = 'italic 23px Georgia, serif';
+            ctx.fillText('Warmth in every winter night', cx, 976);
+          },
+          (ctx, w, h) => {
+            const cx = w / 2, cy = 485;
+            drawOrnateFrame(ctx, w, h, 46);
+
+            // Delicate golden halo rings framing the 3D pop-up tree
+            ctx.save();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 272, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.lineWidth = 1.3;
+            ctx.setLineDash([7, 9]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, 290, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Tiny constellation stars around wreath
+            for (let i = 0; i < 12; i++) {
+              const a = (i / 12) * Math.PI * 2;
+              const sx = cx + Math.cos(a) * 272;
+              const sy = cy + Math.sin(a) * 272;
+              drawEightPointStar(ctx, sx, sy, i % 3 === 0 ? 15 : 9, i % 3 === 0 ? 4.5 : 3);
+            }
+
+            // Embossed Gold Foil Verse
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '600 42px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif';
+            ctx.fillText('星 河 长 明 · 岁 岁 常 欢', cx, 892);
+            ctx.restore();
+          },
+          envMap,
+          { darkPaper: false }
+        );
+      }
+
+      // PAGE 3 (Base Board Front — Right side of Main Spread): Personalized Embossed Gold Foil Blessing
+      function createPage3Material(envMap, data) {
+        return buildFoilPageMaterial(
+          PAGE_W, PAGE_H, '#f8f2e4',
+          (ctx, w, h) => {
+            const cx = w / 2;
+            // Crisp warm letterpress blessing body with smart Chinese punctuation handling
+            ctx.save();
+            ctx.fillStyle = '#1d2d26';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            const rawLines = data.msg.split('\n');
+            const wrapped = [];
+            const maxCharsPerLine = 17;
+            const noStartPunct = /^[。，、！？；：”’》）】]/;
+            for (const line of rawLines) {
+              if (!line.trim()) {
+                wrapped.push('');
+                continue;
+              }
+              let cur = '';
+              for (const ch of line) {
+                if (cur.length >= maxCharsPerLine && !noStartPunct.test(ch)) {
+                  wrapped.push(cur);
+                  cur = ch;
+                } else {
+                  cur += ch;
+                }
+              }
+              if (cur) wrapped.push(cur);
+            }
+
+            const fontSize = wrapped.length > 9 ? 30 : 34;
+            const lineH = wrapped.length > 9 ? 54 : 64;
+            ctx.font = `500 ${fontSize}px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif`;
+
+            const blockH = (Math.min(wrapped.length, 11) - 1) * lineH;
+            const startY = 615 - blockH * 0.5;
+            wrapped.slice(0, 11).forEach((line, idx) => {
+              if (line) ctx.fillText(line, cx, startY + idx * lineH);
+            });
+            ctx.restore();
+          },
+          (ctx, w, h) => {
+            const cx = w / 2;
+            drawOrnateFrame(ctx, w, h, 46);
+
+            // Top gleaming North Star
+            drawEightPointStar(ctx, cx, 156, 36, 10);
+
+            // Embossed Gold Foil Salutation
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '600 48px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif';
+            ctx.fillText(`致 ${data.to}`, cx, 256);
+
+            // Gold flourish under salutation
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(cx - 175, 310);
+            ctx.lineTo(cx - 20, 310);
+            ctx.moveTo(cx + 20, 310);
+            ctx.lineTo(cx + 175, 310);
+            ctx.stroke();
+            drawEightPointStar(ctx, cx, 310, 11, 3.2);
+
+            // Bottom gold divider & sign-off
+            ctx.beginPath();
+            ctx.moveTo(cx - 155, 922);
+            ctx.lineTo(cx + 155, 922);
+            ctx.stroke();
+
+            ctx.font = '600 42px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif';
+            ctx.fillText('圣诞快乐 · 岁末安暖', cx, 988);
+
+            ctx.font = '600 28px "Songti SC", "STSong", "PingFang SC", Georgia, serif';
+            ctx.fillText(data.from, cx, 1054);
+            ctx.restore();
+          },
+          envMap,
+          { darkPaper: false }
+        );
+      }
+
+      // BACK COVER: Deep Pine Emerald + Minimal Gold Monogram
+      function createBackCoverMaterial(envMap) {
+        return buildFoilPageMaterial(
+          PAGE_W, PAGE_H, '#102920',
+          null,
+          (ctx, w, h) => {
+            const cx = w / 2, cy = h / 2;
+            drawOrnateFrame(ctx, w, h, 56);
+            drawEightPointStar(ctx, cx, cy - 30, 36, 10);
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.font = '500 22px Georgia, serif';
+            ctx.fillText('WITH WARMEST WISHES · 2026', cx, cy + 48);
+          },
+          envMap,
+          { darkPaper: true }
+        );
+      }
+
+      // Soft circular bokeh / snow particle texture
+      function createSoftParticleTexture() {
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 64;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+        g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        g.addColorStop(0.35, 'rgba(255, 248, 232, 0.72)');
+        g.addColorStop(1, 'rgba(255, 240, 200, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      }
+
+      /* =========================================================================
+       * 5. THREE.JS SCENE, LIGHTING & ENVIRONMENT SETUP
+       * ========================================================================= */
+      const wrap = document.getElementById('canvas-wrap');
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.14;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      wrap.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 0.15, 11.2);
+
+      const envMap = createCandleStudioEnvMap(renderer);
+      scene.environment = envMap;
+
+      // Ambient & Warm Candlelight Rig (balanced so cotton paper stays rich & velvet-matte while 24k foil gleams!)
+      const hemiLight = new THREE.HemisphereLight(0xffedd0, 0x091610, 0.56);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffe1ae, 0.82);
+      keyLight.position.set(2.8, 5.2, 7.2);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      // Interactive Cursor/Touch Gold-Foil Glint Lights!
+      const foilLightMain = new THREE.PointLight(0xffebb5, 1.55, 22, 1.45);
+      foilLightMain.position.set(0, 1.2, 4.4);
+      scene.add(foilLightMain);
+
+      const foilLightCounter = new THREE.PointLight(0xffb85c, 0.72, 18, 1.6);
+      foilLightCounter.position.set(-2.5, -1.5, 4.8);
+      scene.add(foilLightCounter);
+
+      // Subtle cool winter moonlight rim from behind
+      const rimLight = new THREE.DirectionalLight(0x9ecbff, 0.34);
+      rimLight.position.set(-4, 3, -5);
+      scene.add(rimLight);
+
+      /* =========================================================================
+       * 6. AMBIENT WINTER DEPTH: FALLING SNOW + WARM GOLDEN BOKEH + BURST DUST
+       * ========================================================================= */
+      const particleTex = createSoftParticleTexture();
+
+      // Gentle falling snow particles
+      const SNOW_COUNT = 220;
+      const snowGeo = new THREE.BufferGeometry();
+      const snowPos = new Float32Array(SNOW_COUNT * 3);
+      const snowVel = new Float32Array(SNOW_COUNT * 3);
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        snowPos[i * 3]     = (Math.random() - 0.5) * 22;
+        snowPos[i * 3 + 1] = (Math.random() - 0.5) * 16;
+        snowPos[i * 3 + 2] = -7 + Math.random() * 11;
+        snowVel[i * 3]     = (Math.random() - 0.5) * 0.22;
+        snowVel[i * 3 + 1] = -(0.22 + Math.random() * 0.42);
+        snowVel[i * 3 + 2] = Math.random() * Math.PI * 2;
+      }
+      snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+      const snowMat = new THREE.PointsMaterial({
+        map: particleTex,
+        color: 0xf7f2e4,
+        size: 0.14,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const snowPoints = new THREE.Points(snowGeo, snowMat);
+      scene.add(snowPoints);
+
+      // Warm distant Christmas fairy-light bokeh orbs
+      const BOKEH_COUNT = 34;
+      const bokehGeo = new THREE.BufferGeometry();
+      const bokehPos = new Float32Array(BOKEH_COUNT * 3);
+      const bokehPhase = new Float32Array(BOKEH_COUNT);
+      for (let i = 0; i < BOKEH_COUNT; i++) {
+        bokehPos[i * 3]     = (Math.random() - 0.5) * 24;
+        bokehPos[i * 3 + 1] = (Math.random() - 0.5) * 14;
+        bokehPos[i * 3 + 2] = -6 - Math.random() * 7;
+        bokehPhase[i] = Math.random() * Math.PI * 2;
+      }
+      bokehGeo.setAttribute('position', new THREE.BufferAttribute(bokehPos, 3));
+      const bokehMat = new THREE.PointsMaterial({
+        map: particleTex,
+        color: 0xffcc70,
+        size: 1.35,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const bokehPoints = new THREE.Points(bokehGeo, bokehMat);
+      scene.add(bokehPoints);
+
+      // Dynamic Gold Sparkle Burst Pool (for wax crack, card reveal, wish star tap)
+      const SPARK_MAX = 140;
+      const sparkGeo = new THREE.BufferGeometry();
+      const sparkPos = new Float32Array(SPARK_MAX * 3);
+      const sparks = [];
+      for (let i = 0; i < SPARK_MAX; i++) {
+        sparkPos[i * 3 + 1] = -999;
+        sparks.push({ active: false, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1 });
+      }
+      sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+      const sparkMat = new THREE.PointsMaterial({
+        map: particleTex,
+        color: 0xffe296,
+        size: 0.22,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const sparkPoints = new THREE.Points(sparkGeo, sparkMat);
+      scene.add(sparkPoints);
+
+      function emitSparkles(origin, count = 36, speed = 2.4) {
+        let spawned = 0;
+        for (let i = 0; i < SPARK_MAX && spawned < count; i++) {
+          const s = sparks[i];
+          if (!s.active) {
+            s.active = true;
+            s.x = origin.x + (Math.random() - 0.5) * 0.28;
+            s.y = origin.y + (Math.random() - 0.5) * 0.28;
+            s.z = origin.z + (Math.random() - 0.5) * 0.18;
+            const ang = Math.random() * Math.PI * 2;
+            const elev = (Math.random() - 0.3) * 1.4;
+            const spd = speed * (0.35 + Math.random() * 0.85);
+            s.vx = Math.cos(ang) * spd;
+            s.vy = Math.sin(ang) * spd * 0.75 + elev;
+            s.vz = (Math.random() - 0.2) * spd * 0.5;
+            s.life = 0;
+            s.maxLife = 0.85 + Math.random() * 0.9;
+            spawned++;
+          }
+        }
+      }
+
+      /* =========================================================================
+       * 7. STAGE RIG: ENVELOPE + SCULPTED WAX SEAL + SHARDS + 3-LEAF CARD
+       * ========================================================================= */
+      const stageGroup = new THREE.Group();
+      scene.add(stageGroup);
+
+      // --- 7A. LUXURY BURGUNDY ENVELOPE ---
+      const ENV_W = 4.78;
+      const ENV_H = 3.46;
+      const ENV_HALF_D = 0.068;
+
+      const envGroup = new THREE.Group();
+      stageGroup.add(envGroup);
+
+      const envOuterMat = createEnvelopeExteriorMaterial(envMap, false);
+      const envPocketMat = createEnvelopeExteriorMaterial(envMap, true);
+      const envLinerMat = createEnvelopeLinerMaterial(envMap);
+      const envEdgeMat = new THREE.MeshStandardMaterial({ color: 0x4b0f18, roughness: 0.9, metalness: 0.05 });
+
+      // Back panel (outside burgundy, inside champagne-gold liner)
+      const backOuter = new THREE.Mesh(new THREE.PlaneGeometry(ENV_W, ENV_H), envOuterMat);
+      backOuter.position.z = -ENV_HALF_D;
+      backOuter.rotation.y = Math.PI;
+      envGroup.add(backOuter);
+
+      const backInner = new THREE.Mesh(new THREE.PlaneGeometry(ENV_W - 0.06, ENV_H - 0.06), envLinerMat);
+      backInner.position.z = -ENV_HALF_D + 0.006;
+      envGroup.add(backInner);
+
+      // Thin solid perimeter rim (left, right, bottom) for real paper depth
+      const wallThick = 0.045;
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, ENV_H, ENV_HALF_D * 2), envEdgeMat);
+      leftWall.position.set(-ENV_W / 2 + wallThick / 2, 0, 0);
+      envGroup.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, ENV_H, ENV_HALF_D * 2), envEdgeMat);
+      rightWall.position.set(ENV_W / 2 - wallThick / 2, 0, 0);
+      envGroup.add(rightWall);
+
+      const bottomWall = new THREE.Mesh(new THREE.BoxGeometry(ENV_W, wallThick, ENV_HALF_D * 2), envEdgeMat);
+      bottomWall.position.set(0, -ENV_H / 2 + wallThick / 2, 0);
+      envGroup.add(bottomWall);
+
+      // Front pocket face with graceful top-edge notch so gold liner & peeking card show naturally
+      const pocketShape = new THREE.Shape();
+      pocketShape.moveTo(-ENV_W / 2, -ENV_H / 2);
+      pocketShape.lineTo(ENV_W / 2, -ENV_H / 2);
+      pocketShape.lineTo(ENV_W / 2, ENV_H / 2 - 0.03);
+      pocketShape.lineTo(ENV_W * 0.24, ENV_H / 2 - 0.03);
+      pocketShape.quadraticCurveTo(0, ENV_H / 2 - 0.34, -ENV_W * 0.24, ENV_H / 2 - 0.03);
+      pocketShape.lineTo(-ENV_W / 2, ENV_H / 2 - 0.03);
+      pocketShape.closePath();
+
+      const pocketGeo = new THREE.ShapeGeometry(pocketShape, 24);
+      // Normalize UVs cleanly to [0, 1]
+      const pAttr = pocketGeo.attributes.position;
+      const pUv = new Float32Array(pAttr.count * 2);
+      for (let i = 0; i < pAttr.count; i++) {
+        pUv[i * 2]     = (pAttr.getX(i) + ENV_W / 2) / ENV_W;
+        pUv[i * 2 + 1] = (pAttr.getY(i) + ENV_H / 2) / ENV_H;
+      }
+      pocketGeo.setAttribute('uv', new THREE.BufferAttribute(pUv, 2));
+
+      const pocketFront = new THREE.Mesh(pocketGeo, envPocketMat);
+      pocketFront.position.z = ENV_HALF_D;
+      pocketFront.name = 'envelope_pocket';
+      envGroup.add(pocketFront);
+
+      const pocketInside = new THREE.Mesh(pocketGeo, envEdgeMat);
+      pocketInside.position.z = ENV_HALF_D - 0.005;
+      pocketInside.rotation.y = Math.PI;
+      envGroup.add(pocketInside);
+
+      // Top Triangular Flap (hinged along top edge y = +ENV_H/2, z = +ENV_HALF_D + 0.006)
+      const flapPivot = new THREE.Group();
+      flapPivot.position.set(0, ENV_H / 2, ENV_HALF_D + 0.006);
+      envGroup.add(flapPivot);
+
+      const flapShape = new THREE.Shape();
+      const flapDrop = 2.02;
+      flapShape.moveTo(-ENV_W / 2 + 0.01, 0);
+      flapShape.lineTo(ENV_W / 2 - 0.01, 0);
+      flapShape.quadraticCurveTo(ENV_W * 0.36, -flapDrop * 0.45, 0.22, -flapDrop + 0.14);
+      flapShape.quadraticCurveTo(0, -flapDrop, -0.22, -flapDrop + 0.14);
+      flapShape.quadraticCurveTo(-ENV_W * 0.36, -flapDrop * 0.45, -ENV_W / 2 + 0.01, 0);
+      flapShape.closePath();
+
+      const flapGeo = new THREE.ShapeGeometry(flapShape, 28);
+      const fAttr = flapGeo.attributes.position;
+      const fUv = new Float32Array(fAttr.count * 2);
+      for (let i = 0; i < fAttr.count; i++) {
+        fUv[i * 2]     = (fAttr.getX(i) + ENV_W / 2) / ENV_W;
+        fUv[i * 2 + 1] = 1.0 + fAttr.getY(i) / flapDrop;
+      }
+      flapGeo.setAttribute('uv', new THREE.BufferAttribute(fUv, 2));
+
+      // Separate world-proportional UVs for the ornate snowflake inner liner so snowflakes are crisp & circular!
+      const flapLinerGeo = flapGeo.clone();
+      const flAttr = flapLinerGeo.attributes.position;
+      const flUv = new Float32Array(flAttr.count * 2);
+      for (let i = 0; i < flAttr.count; i++) {
+        flUv[i * 2]     = flAttr.getX(i) / 3.2 + 0.5;
+        flUv[i * 2 + 1] = flAttr.getY(i) / 3.2 + 1.0;
+      }
+      flapLinerGeo.setAttribute('uv', new THREE.BufferAttribute(flUv, 2));
+
+      const flapOuter = new THREE.Mesh(flapGeo, envOuterMat);
+      flapOuter.position.z = 0.008;
+      flapOuter.name = 'envelope_flap';
+      flapPivot.add(flapOuter);
+
+      // Subtle golden trim hairline along the triangular flap border
+      const trimPts = flapShape.getPoints(36).map(p => new THREE.Vector3(p.x * 0.94, p.y * 0.94 - 0.02, 0.011));
+      const trimGeo = new THREE.BufferGeometry().setFromPoints(trimPts);
+      const trimMat = new THREE.LineBasicMaterial({ color: 0xe6be68, transparent: true, opacity: 0.45 });
+      flapPivot.add(new THREE.Line(trimGeo, trimMat));
+
+      // Ornate gold-patterned inner lining on the back of the flap!
+      const flapInner = new THREE.Mesh(flapLinerGeo, envLinerMat);
+      flapInner.position.z = -0.002;
+      flapInner.rotation.y = Math.PI;
+      flapInner.name = 'envelope_flap';
+      flapPivot.add(flapInner);
+
+      // Subtle ghost wax mark left on flap tip after breaking the seal
+      const waxGhost = new THREE.Mesh(
+        new THREE.CircleGeometry(0.32, 24),
+        new THREE.MeshStandardMaterial({ color: 0x6e0e18, roughness: 0.55, transparent: true, opacity: 0.36 })
+      );
+      waxGhost.position.set(0, -flapDrop + 0.24, 0.014);
+      waxGhost.visible = false;
+      flapPivot.add(waxGhost);
+
+      // --- 7B. SCULPTED 3D CRIMSON WAX SEAL & FRACTURE SHARDS ---
+      const waxMat = createWaxSealMaterial(envMap);
+      const waxGoldMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf1c76b,
+        metalness: 0.92,
+        roughness: 0.22,
+        envMap,
+        envMapIntensity: 2.0
+      });
+
+      const waxAnchorPos = new THREE.Vector3(0, ENV_H / 2 - flapDrop + 0.24, ENV_HALF_D + 0.025);
+      const waxGroup = new THREE.Group();
+      waxGroup.position.copy(waxAnchorPos);
+      envGroup.add(waxGroup);
+
+      // Organic irregular melted wax puddle
+      const puddleShape = new THREE.Shape();
+      const puddlePts = 44;
+      for (let i = 0; i <= puddlePts; i++) {
+        const a = (i / puddlePts) * Math.PI * 2;
+        const r = 0.47 + 0.042 * Math.sin(3 * a + 0.4) + 0.026 * Math.cos(5 * a - 0.8) + 0.015 * Math.sin(7 * a);
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) puddleShape.moveTo(px, py);
+        else puddleShape.lineTo(px, py);
+      }
+      const puddleGeo = new THREE.ExtrudeGeometry(puddleShape, {
+        depth: 0.046,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        steps: 1,
+        bevelSize: 0.036,
+        bevelThickness: 0.032
+      });
+      // Map UVs cleanly to [0, 1] across the seal face
+      const wAttr = puddleGeo.attributes.position;
+      const wUv = new Float32Array(wAttr.count * 2);
+      for (let i = 0; i < wAttr.count; i++) {
+        wUv[i * 2]     = wAttr.getX(i) / 1.06 + 0.5;
+        wUv[i * 2 + 1] = wAttr.getY(i) / 1.06 + 0.5;
+      }
+      puddleGeo.setAttribute('uv', new THREE.BufferAttribute(wUv, 2));
+
+      const waxMesh = new THREE.Mesh(puddleGeo, waxMat);
+      waxMesh.name = 'wax_seal';
+      waxGroup.add(waxMesh);
+
+      // Raised golden-dusted 3D mini star emblem right on top of the seal
+      const starMiniShape = new THREE.Shape();
+      for (let i = 0; i < 16; i++) {
+        const r = i % 2 === 0 ? (i % 4 === 0 ? 0.17 : 0.105) : 0.048;
+        const a = (i * Math.PI) / 8 - Math.PI / 2;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (i === 0) starMiniShape.moveTo(x, y);
+        else starMiniShape.lineTo(x, y);
+      }
+      starMiniShape.closePath();
+      const waxStarMesh = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(starMiniShape, { depth: 0.018, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }),
+        waxGoldMat
+      );
+      waxStarMesh.position.z = 0.068;
+      waxStarMesh.name = 'wax_seal';
+      waxGroup.add(waxStarMesh);
+
+      // Subtle interactive warm halo behind wax seal (pulses gently when hovering)
+      const waxHalo = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.55, 1.55),
+        new THREE.MeshBasicMaterial({
+          map: particleTex,
+          color: 0xffc46b,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      waxHalo.position.z = 0.01;
+      waxGroup.add(waxHalo);
+
+      // Pre-built 6 jagged 3D wax fracture shards + 10 wax crumbs
+      const waxShards = [];
+      const shardGroup = new THREE.Group();
+      shardGroup.position.copy(waxAnchorPos);
+      envGroup.add(shardGroup);
+
+      const shardMat = new THREE.MeshPhysicalMaterial({
+        color: 0x981321,
+        roughness: 0.3,
+        metalness: 0.06,
+        clearcoat: 0.65,
+        envMap,
+        transparent: true,
+        opacity: 1
+      });
+
+      const SHARD_N = 6;
+      for (let i = 0; i < SHARD_N; i++) {
+        const a0 = (i / SHARD_N) * Math.PI * 2;
+        const a1 = ((i + 1) / SHARD_N) * Math.PI * 2;
+        const aMid = (a0 + a1) * 0.5;
+        const s = new THREE.Shape();
+        s.moveTo(0, 0);
+        const rMid = 0.24 + (i % 2) * 0.05;
+        s.lineTo(Math.cos(a0) * 0.46, Math.sin(a0) * 0.46);
+        s.lineTo(Math.cos(aMid) * 0.50, Math.sin(aMid) * 0.50);
+        s.lineTo(Math.cos(a1) * 0.45, Math.sin(a1) * 0.45);
+        s.lineTo(Math.cos(a1 - 0.14) * rMid, Math.sin(a1 - 0.14) * rMid);
+        s.closePath();
+
+        const g = new THREE.ExtrudeGeometry(s, {
+          depth: 0.044,
+          bevelEnabled: true,
+          bevelSegments: 2,
+          bevelSize: 0.015,
+          bevelThickness: 0.015
+        });
+        const mesh = new THREE.Mesh(g, shardMat.clone());
+        mesh.visible = false;
+        shardGroup.add(mesh);
+
+        waxShards.push({
+          mesh,
+          vx: 0, vy: 0, vz: 0,
+          rx: 0, ry: 0, rz: 0,
+          angle: aMid,
+          life: 0,
+          active: false
+        });
+      }
+
+      // Small wax crumbs
+      for (let i = 0; i < 10; i++) {
+        const g = new THREE.DodecahedronGeometry(0.035 + (i % 3) * 0.014, 0);
+        const mesh = new THREE.Mesh(g, shardMat.clone());
+        mesh.visible = false;
+        shardGroup.add(mesh);
+        waxShards.push({
+          mesh,
+          vx: 0, vy: 0, vz: 0,
+          rx: 0, ry: 0, rz: 0,
+          angle: (i / 10) * Math.PI * 2,
+          life: 0,
+          active: false,
+          crumb: true
+        });
+      }
+
+      function triggerWaxFracture() {
+        waxGroup.visible = false;
+        waxGhost.visible = true;
+        waxShards.forEach((sh) => {
+          sh.active = true;
+          sh.life = 0;
+          sh.mesh.visible = true;
+          sh.mesh.material.opacity = 1;
+          sh.mesh.position.set(
+            Math.cos(sh.angle) * (sh.crumb ? 0.16 : 0.04),
+            Math.sin(sh.angle) * (sh.crumb ? 0.16 : 0.04),
+            0.03
+          );
+          sh.mesh.rotation.set(0, 0, 0);
+          const spd = sh.crumb ? (2.2 + Math.random() * 2.4) : (1.35 + Math.random() * 1.15);
+          sh.vx = Math.cos(sh.angle) * spd + (Math.random() - 0.5) * 0.4;
+          sh.vy = Math.sin(sh.angle) * spd * 0.8 + (sh.crumb ? 1.8 : 1.1) + Math.random() * 0.6;
+          sh.vz = 1.2 + Math.random() * 1.6;
+          sh.rx = (Math.random() - 0.5) * 11;
+          sh.ry = (Math.random() - 0.5) * 11;
+          sh.rz = (Math.random() - 0.5) * 9;
+        });
+
+        const worldPos = new THREE.Vector3();
+        waxGroup.getWorldPosition(worldPos);
+        emitSparkles(worldPos, 46, 2.7);
+      }
+
+      /* =========================================================================
+       * 7C. 3-LEAF LUXURY CHRISTMAS CARD (Front Cover + Middle Leaf + Main Board)
+       * ========================================================================= */
+      const CARD_W = 3.12;
+      const CARD_H = 4.32;
+
+      const cardRoot = new THREE.Group();
+      stageGroup.add(cardRoot);
+
+      // Card inner pivot (handles centering offset when spread opens!)
+      const cardCenterGroup = new THREE.Group();
+      cardRoot.add(cardCenterGroup);
+
+      // Materials for every card face
+      const goldEdgeMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe6bf68,
+        metalness: 0.92,
+        roughness: 0.24,
+        envMap,
+        envMapIntensity: 1.8
+      });
+      const creamEdgeMat = new THREE.MeshStandardMaterial({ color: 0xefe5d0, roughness: 0.88 });
+
+      const matFrontCover  = createFrontCoverMaterial(envMap);
+      const matInsideCover = createInsideCoverMaterial(envMap);
+      const matPage1       = createPage1Material(envMap);
+      const matPage2       = createPage2Material(envMap);
+      let   matPage3       = createPage3Material(envMap, cardData);
+      const matBackCover   = createBackCoverMaterial(envMap);
+
+      // Helper to create a clean paper board with gilded gold edges!
+      function makeLeafMesh(w, h, thickness, frontMat, backMat, edgeMat, name) {
+        const geo = new THREE.BoxGeometry(w, h, thickness);
+        // BoxGeometry material order: +x, -x, +y, -y, +z (front), -z (back)
+        const mats = [edgeMat, edgeMat, edgeMat, edgeMat, frontMat, backMat];
+        const mesh = new THREE.Mesh(geo, mats);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.name = name;
+        return mesh;
+      }
+
+      // 1) Base Board (Page 3 on front, Back Cover on back): z in [-0.022, 0.000]
+      const baseBoard = makeLeafMesh(CARD_W, CARD_H, 0.022, matPage3, matBackCover, goldEdgeMat, 'card_base');
+      baseBoard.position.set(0, 0, -0.011);
+      cardCenterGroup.add(baseBoard);
+
+      // Subtle glowing interactive Wish Star right above the blessing title on Page 3
+      const wishStarHit = new THREE.Mesh(
+        new THREE.CircleGeometry(0.32, 24),
+        new THREE.MeshBasicMaterial({ map: particleTex, color: 0xffe49e, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      wishStarHit.position.set(0, CARD_H * 0.37, 0.006);
+      wishStarHit.name = 'wish_star';
+      cardCenterGroup.add(wishStarHit);
+
+      // 2) Middle Leaf (Page 1 on front, Page 2 on back), hinged at left spine
+      const middlePivot = new THREE.Group();
+      middlePivot.position.set(-CARD_W / 2 - 0.004, 0, 0.004);
+      cardCenterGroup.add(middlePivot);
+
+      const middleLeaf = makeLeafMesh(CARD_W, CARD_H, 0.014, matPage1, matPage2, creamEdgeMat, 'card_middle');
+      middleLeaf.position.set(CARD_W / 2 + 0.004, 0, 0.010);
+      middlePivot.add(middleLeaf);
+
+      // 3D Pop-Up Layered Gold-Edged Pine Tree & Star mounted on Page 2 (back of Middle Leaf)!
+      // Folds completely flat when Page 1 is closed, blooms smoothly when Spread 2 opens!
+      const popupMount = new THREE.Group();
+      // Back face of middleLeaf is at local z = 0.010 - 0.007 = +0.003, facing -Z (which becomes +Z toward viewer once rotated 152°!)
+      popupMount.position.set(CARD_W / 2 + 0.004, 0.14, 0.001);
+      popupMount.rotation.y = Math.PI; // Now +Z points straight out from Page 2 toward the viewer!
+      middlePivot.add(popupMount);
+
+      const popupEmeraldMat = new THREE.MeshStandardMaterial({
+        color: 0x0f3828,
+        roughness: 0.84,
+        metalness: 0.06,
+        envMap,
+        envMapIntensity: 0.45,
+        side: THREE.DoubleSide
+      });
+
+      // Small golden pedestal trunk beneath the 3D pop-up tree
+      const popupTrunkPivot = new THREE.Group();
+      popupTrunkPivot.position.set(0, -0.74, 0.004);
+      popupMount.add(popupTrunkPivot);
+      const trunkMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.025), waxGoldMat);
+      trunkMesh.position.y = 0.08;
+      popupTrunkPivot.add(trunkMesh);
+
+      const popupTiers = [];
+      const tierDefs = [
+        { y: -0.56, w: 1.08, h: 0.62, zLift: 0.22 },
+        { y: -0.14, w: 0.85, h: 0.56, zLift: 0.34 },
+        { y:  0.25, w: 0.62, h: 0.50, zLift: 0.44 }
+      ];
+
+      tierDefs.forEach((td) => {
+        const tierPivot = new THREE.Group();
+        tierPivot.position.set(0, td.y, 0.004);
+        popupMount.add(tierPivot);
+
+        const tri = new THREE.Shape();
+        tri.moveTo(0, td.h);
+        tri.quadraticCurveTo(td.w * 0.24, td.h * 0.36, td.w * 0.5, 0);
+        tri.quadraticCurveTo(0, td.h * 0.12, -td.w * 0.5, 0);
+        tri.quadraticCurveTo(-td.w * 0.24, td.h * 0.36, 0, td.h);
+        tri.closePath();
+
+        // Real 3D laser-cut cardstock thickness with gold-edged silhouette!
+        const triGeo = new THREE.ExtrudeGeometry(tri, {
+          depth: 0.022,
+          bevelEnabled: true,
+          bevelSegments: 2,
+          bevelSize: 0.008,
+          bevelThickness: 0.008
+        });
+        const triMesh = new THREE.Mesh(triGeo, [popupEmeraldMat, waxGoldMat]);
+        tierPivot.add(triMesh);
+
+        // Little golden ornament pearls & central tiny star on each pop-up tier
+        [-0.22, 0.22].forEach((ox) => {
+          const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.03, 14, 14), waxGoldMat);
+          pearl.position.set(ox * td.w, td.h * 0.25, 0.036);
+          tierPivot.add(pearl);
+        });
+        const centerGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), waxGoldMat);
+        centerGem.position.set(0, td.h * 0.52, 0.036);
+        tierPivot.add(centerGem);
+
+        popupTiers.push({ pivot: tierPivot, zLift: td.zLift });
+      });
+
+      // 3D Golden Star topper on pop-up tree
+      const popupStarPivot = new THREE.Group();
+      popupStarPivot.position.set(0, 0.78, 0.008);
+      popupMount.add(popupStarPivot);
+
+      const topStarShape = new THREE.Shape();
+      for (let i = 0; i < 16; i++) {
+        const r = i % 2 === 0 ? (i % 4 === 0 ? 0.18 : 0.10) : 0.048;
+        const a = (i * Math.PI) / 8 - Math.PI / 2;
+        if (i === 0) topStarShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else topStarShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      topStarShape.closePath();
+      const popupStarMesh = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(topStarShape, { depth: 0.02, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }),
+        waxGoldMat
+      );
+      popupStarPivot.add(popupStarMesh);
+
+      // 3) Front Cover (Front Cover on front, Inside Cover on back), hinged slightly outside spine
+      const coverPivot = new THREE.Group();
+      coverPivot.position.set(-CARD_W / 2 - 0.014, 0, 0.000);
+      cardCenterGroup.add(coverPivot);
+
+      const frontCoverLeaf = makeLeafMesh(CARD_W, CARD_H, 0.022, matFrontCover, matInsideCover, goldEdgeMat, 'card_cover');
+      frontCoverLeaf.position.set(CARD_W / 2 + 0.014, 0, 0.035);
+      coverPivot.add(frontCoverLeaf);
+
+      // Subtle gilded spine binding bar
+      const spineMesh = new THREE.Mesh(new THREE.BoxGeometry(0.026, CARD_H, 0.068), goldEdgeMat);
+      spineMesh.position.set(-CARD_W / 2 - 0.008, 0, 0.012);
+      cardCenterGroup.add(spineMesh);
+
+      /* =========================================================================
+       * 8. INTERACTIVE STATE MACHINE & GESTURE CONTROLLER
+       * ========================================================================= */
+      const STAGE = {
+        SEALED: 0,
+        UNSEALED: 1,
+        FLAP_OPEN: 2,
+        CARD_FRONT: 3,
+        CARD_SPREAD_1: 4,
+        CARD_SPREAD_2: 5
+      };
+
+      const state = {
+        stage: STAGE.SEALED,
+        // Animated continuous targets & current values
+        flapAngle: 0,        flapTarget: 0,
+        pullProgress: 0,     pullTarget: 0,
+        envHide: 0,          envHideTarget: 0,
+        heroProgress: 0,     heroTarget: 0,
+        coverAngle: 0,       coverTarget: 0,
+        middleAngle: 0,      middleTarget: 0,
+        popupProgress: 0,
+        // Pointer & foil shimmer tracking
+        nx: 0, ny: 0,
+        smoothNx: 0, smoothNy: 0,
+        gyroNx: 0, gyroNy: 0,
+        hoverWax: false,
+        wishGlow: 0,
+        // Drag tracking
+        dragging: false,
+        dragMode: null, // 'wax' | 'flap' | 'pull' | 'page'
+        dragStartX: 0,
+        dragStartY: 0,
+        dragMoved: false,
+        dragStartVal: 0
+      };
+
+      const COVER_OPEN_RAD  = THREE.MathUtils.degToRad(160);
+      const MIDDLE_OPEN_RAD = THREE.MathUtils.degToRad(151);
+      const FLAP_OPEN_RAD   = THREE.MathUtils.degToRad(164);
+
+      const hintTextEl = document.getElementById('hint-text');
+      const hintPillEl = document.getElementById('hint-pill');
+      const pageControlsEl = document.getElementById('page-controls');
+      const btnPrev = document.getElementById('btn-prev');
+      const btnNext = document.getElementById('btn-next');
+      const btnReseal = document.getElementById('btn-reseal');
+      const pageDots = Array.from(document.querySelectorAll('.page-dot'));
+
+      function updateUIForStage() {
+        const hints = {
+          [STAGE.SEALED]:        '点击或拖动，亲手拆开火漆印',
+          [STAGE.UNSEALED]:      '向上滑动或点击，揭开信封',
+          [STAGE.FLAP_OPEN]:     '向上拖动或点击，抽出圣诞贺卡',
+          [STAGE.CARD_FRONT]:    '移动鼠标/手指看烫金反光 · 左滑或点击翻开封面',
+          [STAGE.CARD_SPREAD_1]: '左滑继续翻阅祝福 · 移动感受烫金流光',
+          [STAGE.CARD_SPREAD_2]: '轻触许愿星点亮冬夜 · 移动欣赏烫金反光'
+        };
+        hintTextEl.textContent = hints[state.stage] || '';
+
+        const isCardStage = state.stage >= STAGE.CARD_FRONT;
+        pageControlsEl.classList.toggle('visible', isCardStage);
+        btnReseal.classList.toggle('hidden', state.stage === STAGE.SEALED);
+
+        if (isCardStage) {
+          const pageIdx = state.stage - STAGE.CARD_FRONT; // 0, 1, 2
+          pageDots.forEach((d, idx) => d.classList.toggle('active', idx === pageIdx));
+          btnPrev.disabled = pageIdx === 0;
+          btnNext.disabled = pageIdx === 2;
+        }
+      }
+
+      function goToStage(nextStage) {
+        if (nextStage === state.stage) return;
+        const prev = state.stage;
+        state.stage = nextStage;
+
+        if (nextStage === STAGE.UNSEALED && prev === STAGE.SEALED) {
+          triggerWaxFracture();
+          audio.sfxWaxBreak();
+          // Start Christmas music box softly right upon breaking the seal!
+          audio.startMusic();
+          state.flapTarget = 0.22; // Slight inviting lift
+        } else if (nextStage === STAGE.FLAP_OPEN) {
+          state.flapTarget = FLAP_OPEN_RAD;
+          state.pullTarget = 0.14; // Card peeks up enticingly
+          audio.sfxPaper(0.32, 650, 1450, 0.26);
+          audio.swellMusic(0.76);
+        } else if (nextStage === STAGE.CARD_FRONT) {
+          if (prev < STAGE.CARD_FRONT) {
+            state.flapTarget = FLAP_OPEN_RAD;
+            state.pullTarget = 1.0;
+            state.envHideTarget = 1.0;
+            state.heroTarget = 1.0;
+            audio.sfxPaper(0.38, 520, 1280, 0.28);
+            audio.swellMusic(0.86);
+            emitSparkles(new THREE.Vector3(0, 0.3, 0.6), 42, 2.6);
+          } else {
+            audio.sfxPaper(0.28, 1200, 620, 0.22);
+          }
+          state.coverTarget = 0;
+          state.middleTarget = 0;
+        } else if (nextStage === STAGE.CARD_SPREAD_1) {
+          state.coverTarget = COVER_OPEN_RAD;
+          state.middleTarget = 0;
+          audio.sfxPaper(0.30, 760, 1720, 0.24);
+          if (prev === STAGE.CARD_FRONT) {
+            emitSparkles(new THREE.Vector3(0.4, 0.2, 0.8), 22, 1.8);
+          }
+        } else if (nextStage === STAGE.CARD_SPREAD_2) {
+          state.coverTarget = COVER_OPEN_RAD;
+          state.middleTarget = MIDDLE_OPEN_RAD;
+          audio.sfxPaper(0.32, 820, 1850, 0.25);
+          audio.sfxSparkle();
+          emitSparkles(new THREE.Vector3(-0.2, 0.4, 1.0), 48, 2.5);
+        } else if (nextStage === STAGE.SEALED) {
+          // Reseal envelope
+          waxGroup.visible = true;
+          waxGhost.visible = false;
+          waxShards.forEach(sh => { sh.active = false; sh.mesh.visible = false; });
+          state.flapTarget = 0;
+          state.pullTarget = 0;
+          state.envHideTarget = 0;
+          state.heroTarget = 0;
+          state.coverTarget = 0;
+          state.middleTarget = 0;
+          audio.sfxPaper(0.30, 900, 500, 0.22);
+        }
+
+        updateUIForStage();
+      }
+
+      // Raycaster for crisp interaction & cursor feedback
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+
+      function updatePointerNDC(clientX, clientY) {
+        pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+        pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+        state.nx = THREE.MathUtils.clamp(pointerNDC.x, -1, 1);
+        state.ny = THREE.MathUtils.clamp(pointerNDC.y, -1, 1);
+      }
+
+      function hitTest(targets) {
+        raycaster.setFromCamera(pointerNDC, camera);
+        return raycaster.intersectObjects(targets, true);
+      }
+
+      function onPointerDown(e) {
+        if (e.target.closest('.hud-top, .hud-bottom, .modal-backdrop')) return;
+        updatePointerNDC(e.clientX, e.clientY);
+        state.dragging = true;
+        state.dragMoved = false;
+        state.dragStartX = e.clientX;
+        state.dragStartY = e.clientY;
+        state.dragMode = null;
+
+        if (state.stage === STAGE.SEALED) {
+          state.dragMode = 'wax';
+        } else if (state.stage === STAGE.UNSEALED) {
+          state.dragMode = 'flap';
+          state.dragStartVal = state.flapTarget;
+        } else if (state.stage === STAGE.FLAP_OPEN) {
+          state.dragMode = 'pull';
+          state.dragStartVal = state.pullTarget;
+        } else {
+          state.dragMode = 'page';
+          state.dragStartVal = state.stage === STAGE.CARD_FRONT ? state.coverTarget : state.middleTarget;
+        }
+      }
+
+      function onPointerMove(e) {
+        updatePointerNDC(e.clientX, e.clientY);
+
+        // Hover cursor & wax shimmer feedback
+        if (!state.dragging) {
+          if (state.stage === STAGE.SEALED) {
+            const hits = hitTest([waxGroup, envGroup]);
+            state.hoverWax = hits.some(h => h.object.name === 'wax_seal');
+            renderer.domElement.style.cursor = hits.length ? 'pointer' : 'default';
+          } else if (state.stage === STAGE.UNSEALED || state.stage === STAGE.FLAP_OPEN) {
+            renderer.domElement.style.cursor = 'grab';
+          } else {
+            renderer.domElement.style.cursor = 'grab';
+          }
+          return;
+        }
+
+        const dx = e.clientX - state.dragStartX;
+        const dy = e.clientY - state.dragStartY;
+        if (Math.hypot(dx, dy) > 10) state.dragMoved = true;
+
+        renderer.domElement.style.cursor = 'grabbing';
+
+        if (state.dragMode === 'wax' && Math.hypot(dx, dy) > 26) {
+          state.dragging = false;
+          goToStage(STAGE.UNSEALED);
+        } else if (state.dragMode === 'flap') {
+          // Dragging UP opens the envelope flap 1:1
+          const progress = THREE.MathUtils.clamp(-dy / 180, 0, 1);
+          state.flapTarget = THREE.MathUtils.lerp(0.22, FLAP_OPEN_RAD, progress);
+        } else if (state.dragMode === 'pull') {
+          // Dragging UP slides the card out of the envelope pocket 1:1
+          const progress = THREE.MathUtils.clamp(0.14 + (-dy / 220), 0.14, 1.0);
+          state.pullTarget = progress;
+        } else if (state.dragMode === 'page') {
+          // Real-time interactive horizontal page-turning!
+          const span = Math.min(window.innerWidth * 0.45, 290);
+          if (state.stage === STAGE.CARD_FRONT && dx < -14) {
+            const p = THREE.MathUtils.clamp(-dx / span, 0, 1);
+            state.coverTarget = p * COVER_OPEN_RAD;
+          } else if (state.stage === STAGE.CARD_SPREAD_1) {
+            if (dx < -14) {
+              const p = THREE.MathUtils.clamp(-dx / span, 0, 1);
+              state.middleTarget = p * MIDDLE_OPEN_RAD;
+            } else if (dx > 14) {
+              const p = THREE.MathUtils.clamp(dx / span, 0, 1);
+              state.coverTarget = (1 - p) * COVER_OPEN_RAD;
+            }
+          } else if (state.stage === STAGE.CARD_SPREAD_2 && dx > 14) {
+            const p = THREE.MathUtils.clamp(dx / span, 0, 1);
+            state.middleTarget = (1 - p) * MIDDLE_OPEN_RAD;
+          }
+        }
+      }
+
+      function onPointerUp(e) {
+        if (!state.dragging) return;
+        const dx = e.clientX - state.dragStartX;
+        const dy = e.clientY - state.dragStartY;
+        state.dragging = false;
+        renderer.domElement.style.cursor = 'grab';
+
+        if (!state.dragMoved) {
+          // Crisp click / tap advances naturally!
+          if (state.stage === STAGE.SEALED) {
+            goToStage(STAGE.UNSEALED);
+          } else if (state.stage === STAGE.UNSEALED) {
+            goToStage(STAGE.FLAP_OPEN);
+          } else if (state.stage === STAGE.FLAP_OPEN) {
+            goToStage(STAGE.CARD_FRONT);
+          } else if (state.stage === STAGE.CARD_FRONT) {
+            goToStage(STAGE.CARD_SPREAD_1);
+          } else if (state.stage === STAGE.CARD_SPREAD_1) {
+            if (pointerNDC.x < -0.15) goToStage(STAGE.CARD_FRONT);
+            else goToStage(STAGE.CARD_SPREAD_2);
+          } else if (state.stage === STAGE.CARD_SPREAD_2) {
+            const starHit = hitTest([wishStarHit]);
+            if (starHit.length > 0 || pointerNDC.x > 0.05) {
+              // Tapping right page / wish star releases a warm golden wish burst!
+              state.wishGlow = 1.0;
+              audio.sfxSparkle();
+              const wp = new THREE.Vector3();
+              wishStarHit.getWorldPosition(wp);
+              emitSparkles(wp, 34, 2.2);
+              showToast('✦ 愿望已点亮 · 圣诞快乐');
+            } else if (pointerNDC.x < -0.25) {
+              goToStage(STAGE.CARD_SPREAD_1);
+            }
+          }
+          return;
+        }
+
+        // Complete or snap back based on drag threshold
+        if (state.dragMode === 'flap') {
+          if (state.flapTarget > FLAP_OPEN_RAD * 0.35 || dy < -52) {
+            goToStage(STAGE.FLAP_OPEN);
+          } else {
+            state.flapTarget = 0.22;
+          }
+        } else if (state.dragMode === 'pull') {
+          if (state.pullTarget > 0.45 || dy < -60) {
+            goToStage(STAGE.CARD_FRONT);
+          } else {
+            state.pullTarget = 0.14;
+          }
+        } else if (state.dragMode === 'page') {
+          if (state.stage === STAGE.CARD_FRONT) {
+            if (state.coverTarget > COVER_OPEN_RAD * 0.28 || dx < -55) goToStage(STAGE.CARD_SPREAD_1);
+            else state.coverTarget = 0;
+          } else if (state.stage === STAGE.CARD_SPREAD_1) {
+            if (state.middleTarget > MIDDLE_OPEN_RAD * 0.28 || dx < -55) goToStage(STAGE.CARD_SPREAD_2);
+            else if (state.coverTarget < COVER_OPEN_RAD * 0.72 || dx > 55) goToStage(STAGE.CARD_FRONT);
+            else { state.coverTarget = COVER_OPEN_RAD; state.middleTarget = 0; }
+          } else if (state.stage === STAGE.CARD_SPREAD_2) {
+            if (state.middleTarget < MIDDLE_OPEN_RAD * 0.72 || dx > 55) goToStage(STAGE.CARD_SPREAD_1);
+            else state.middleTarget = MIDDLE_OPEN_RAD;
+          }
+        }
+      }
+
+      const domEl = renderer.domElement;
+      domEl.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+
+      // Mobile gyroscope tilt support for effortless gold foil reflection in hand
+      window.addEventListener('deviceorientation', (ev) => {
+        if (typeof ev.gamma === 'number' && typeof ev.beta === 'number') {
+          state.gyroNx = THREE.MathUtils.clamp(ev.gamma / 32, -1, 1);
+          state.gyroNy = THREE.MathUtils.clamp((ev.beta - 45) / 32, -1, 1);
+        }
+      }, { passive: true });
+
+      // Keyboard accessibility
+      window.addEventListener('keydown', (e) => {
+        if (document.getElementById('edit-modal').classList.contains('open')) return;
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
+          if (state.stage < STAGE.CARD_SPREAD_2) goToStage(state.stage + 1);
+        } else if (e.key === 'ArrowLeft') {
+          if (state.stage > STAGE.CARD_FRONT) goToStage(state.stage - 1);
+        }
+      });
+
+      /* =========================================================================
+       * 9. HUD CONTROLS, PERSONALIZATION MODAL & STANDALONE HTML DOWNLOAD
+       * ========================================================================= */
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+      }
+
+      hintPillEl.addEventListener('click', () => {
+        if (state.stage < STAGE.CARD_SPREAD_2) {
+          goToStage(state.stage + 1);
+        } else {
+          state.wishGlow = 1.0;
+          audio.sfxSparkle();
+          const wp = new THREE.Vector3();
+          wishStarHit.getWorldPosition(wp);
+          emitSparkles(wp, 36, 2.3);
+          showToast('✦ 愿你冬日安暖，所愿皆成');
+        }
+      });
+
+      btnPrev.addEventListener('click', () => {
+        if (state.stage > STAGE.CARD_FRONT) goToStage(state.stage - 1);
+      });
+      btnNext.addEventListener('click', () => {
+        if (state.stage < STAGE.CARD_SPREAD_2) goToStage(state.stage + 1);
+      });
+      btnReseal.addEventListener('click', () => {
+        goToStage(STAGE.SEALED);
+        showToast('信封已重新封缄');
+      });
+      document.getElementById('btn-audio').addEventListener('click', () => {
+        audio.toggleMute();
+      });
+
+      // Personalize modal
+      const modal = document.getElementById('edit-modal');
+      const inputTo = document.getElementById('input-to');
+      const inputMsg = document.getElementById('input-msg');
+      const inputFrom = document.getElementById('input-from');
+
+      function openModal() {
+        inputTo.value = cardData.to;
+        inputMsg.value = cardData.msg;
+        inputFrom.value = cardData.from;
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+      }
+
+      function closeModal() {
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+      }
+
+      function applyCustomData() {
+        cardData.to = (inputTo.value || '亲爱的朋友').trim().slice(0, 24);
+        cardData.msg = (inputMsg.value || DEFAULT_CARD_DATA.msg).trim().slice(0, 260);
+        cardData.from = (inputFrom.value || '你的朋友 · 2026.12.25').trim().slice(0, 32);
+
+        // Regenerate Page 3 embossed gold-foil texture live!
+        const oldMat = matPage3;
+        matPage3 = createPage3Material(envMap, cardData);
+        baseBoard.material[4] = matPage3;
+        if (oldMat) {
+          ['map', 'metalnessMap', 'roughnessMap', 'normalMap'].forEach(k => oldMat[k] && oldMat[k].dispose());
+          oldMat.dispose();
+        }
+      }
+
+      document.getElementById('btn-edit').addEventListener('click', openModal);
+      document.getElementById('modal-close').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+      document.getElementById('btn-apply').addEventListener('click', () => {
+        applyCustomData();
+        closeModal();
+        showToast('✦ 专属祝福已烫印到贺卡');
+      });
+
+      document.getElementById('btn-copy-link').addEventListener('click', async () => {
+        applyCustomData();
+        const url = new URL(window.location.href);
+        url.searchParams.set('to', cardData.to);
+        url.searchParams.set('msg', cardData.msg);
+        url.searchParams.set('from', cardData.from);
+        try {
+          await navigator.clipboard.writeText(url.toString());
+          showToast('已复制专属分享链接');
+        } catch {
+          window.history.replaceState({}, '', url.toString());
+          showToast('链接已更新至地址栏，可直接复制');
+        }
+      });
+
+      document.getElementById('btn-download-html').addEventListener('click', () => {
+        applyCustomData();
+        const rawHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const safeJson = JSON.stringify({ to: cardData.to, msg: cardData.msg, from: cardData.from })
+          .replace(/</g, '\\u003c');
+        const patched = rawHtml.replace(
+          /\/\*__CARD_DATA_START__\*\/[\s\S]*?\/\*__CARD_DATA_END__\*\//,
+          `/*__CARD_DATA_START__*/${safeJson}/*__CARD_DATA_END__*/`
+        );
+        const blob = new Blob([patched], { type: 'text/html;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `christmas-card-${cardData.to}.html`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        showToast('✦ 已生成可直接发给朋友的贺卡网页');
+      });
+
+      /* =========================================================================
+       * 10. RESPONSIVE CAMERA FRAMING & MAIN ANIMATION LOOP
+       * ========================================================================= */
+      function getTargetCameraZ() {
+        const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+        const isOpenSpread = state.coverAngle > 0.35;
+        if (isOpenSpread) {
+          // Two-page spread (~6.3 wide, 4.32 tall) with generous breathing room above HUD
+          const fitW = 7.2 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * aspect);
+          const fitH = 6.15 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)));
+          return Math.max(fitW, fitH, 10.2);
+        } else if (state.heroProgress > 0.35) {
+          // Portrait closed card (3.12 x 4.32)
+          const fitW = 4.3 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * aspect);
+          const fitH = 6.2 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)));
+          return Math.max(fitW, fitH, 9.6);
+        } else {
+          // Landscape wax-sealed envelope (4.78 x 3.46 + opened triangular flap)
+          const fitW = 6.55 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * aspect);
+          const fitH = 6.75 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)));
+          return Math.max(fitW, fitH, 10.4);
+        }
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.elapsedTime;
+        const damp = (cur, tgt, speed) => THREE.MathUtils.lerp(cur, tgt, 1 - Math.exp(-speed * dt));
+
+        // 1. Smoothly dampen all interactive values
+        const combinedNx = THREE.MathUtils.clamp(state.nx + state.gyroNx * 0.65, -1, 1);
+        const combinedNy = THREE.MathUtils.clamp(state.ny + state.gyroNy * 0.65, -1, 1);
+        state.smoothNx = damp(state.smoothNx, combinedNx, 7.5);
+        state.smoothNy = damp(state.smoothNy, combinedNy, 7.5);
+
+        state.flapAngle    = damp(state.flapAngle, state.flapTarget, 7.2);
+        state.pullProgress = damp(state.pullProgress, state.pullTarget, 6.2);
+        state.envHide      = damp(state.envHide, state.envHideTarget, 5.8);
+        state.heroProgress = damp(state.heroProgress, state.heroTarget, 5.4);
+        state.coverAngle   = damp(state.coverAngle, state.coverTarget, 6.4);
+        state.middleAngle  = damp(state.middleAngle, state.middleTarget, 6.2);
+
+        // 2. Dynamic Gold Foil Glint Lights tracking cursor / finger (gently angled off-axis at rest for sculpted relief!)
+        foilLightMain.position.set(
+          state.smoothNx * 5.8 + 1.05,
+          state.smoothNy * 4.4 + 1.35,
+          4.15
+        );
+        foilLightCounter.position.set(
+          -state.smoothNx * 4.2,
+          -state.smoothNy * 3.0,
+          4.8
+        );
+
+        // 3. Stage gentle breathing & parallax tilt
+        const tiltScale = state.stage >= STAGE.CARD_FRONT ? 0.24 : 0.16;
+        const targetRotY = state.smoothNx * tiltScale;
+        const targetRotX = -state.smoothNy * (tiltScale * 0.72);
+        stageGroup.rotation.y = damp(stageGroup.rotation.y, targetRotY, 6.0);
+        stageGroup.rotation.x = damp(stageGroup.rotation.x, targetRotX, 6.0);
+        stageGroup.position.y = Math.sin(elapsed * 1.35) * 0.05;
+
+        // 4. Envelope Flap & Recede Animation
+        const flapBreath = (state.stage === STAGE.UNSEALED && !state.dragging)
+          ? Math.sin(elapsed * 3.0) * 0.045 : 0;
+        flapPivot.rotation.x = -(state.flapAngle + flapBreath);
+
+        // Shift envelope downward slightly when opened so the gold-lined flap has clean breathing room at top
+        const openYOffset = (state.flapAngle / FLAP_OPEN_RAD) * -0.86;
+        envGroup.position.y = openYOffset - state.envHide * 9.0;
+        envGroup.position.z = -state.envHide * 2.6;
+        envGroup.rotation.x = state.envHide * 0.45;
+        envGroup.visible = state.envHide < 0.96;
+
+        // Wax halo gentle shimmer in SEALED state
+        if (waxGroup.visible) {
+          const haloBase = state.hoverWax ? 0.48 : 0.18;
+          waxHalo.material.opacity = haloBase + Math.sin(elapsed * 2.8) * 0.08;
+          const hs = state.hoverWax ? 1.1 : 1.0;
+          waxGroup.scale.setScalar(damp(waxGroup.scale.x, hs, 9));
+        }
+
+        // 5. Card Position: Inside Envelope -> Sliding Up -> Upright Hero -> Open Spread
+        const easeHero = state.heroProgress * state.heroProgress * (3 - 2 * state.heroProgress);
+        const slideUpY = openYOffset + state.pullProgress * 3.2;
+        const cardY = THREE.MathUtils.lerp(slideUpY, 0.24, easeHero);
+        const cardZ = THREE.MathUtils.lerp(0.0, 0.34, easeHero);
+        const cardRotZ = THREE.MathUtils.lerp(-Math.PI / 2, 0, easeHero);
+        const cardScale = THREE.MathUtils.lerp(0.95, 1.0, easeHero);
+
+        cardRoot.position.set(0, cardY, cardZ);
+        cardRoot.rotation.z = cardRotZ;
+        cardRoot.scale.setScalar(cardScale);
+
+        // Center the card smoothly as the front cover opens from single portrait -> two-page spread
+        const openRatio = THREE.MathUtils.clamp(state.coverAngle / COVER_OPEN_RAD, 0, 1);
+        cardCenterGroup.position.x = openRatio * (CARD_W * 0.48);
+
+        // Apply page-turn rotations
+        coverPivot.rotation.y = -state.coverAngle;
+        middlePivot.rotation.y = -state.middleAngle;
+
+        // 6. 3D Pop-Up Pine Tree unfolds gracefully once Page 1 passes 105°!
+        const rawPop = THREE.MathUtils.clamp((state.middleAngle - 1.82) / (MIDDLE_OPEN_RAD - 1.82), 0, 1);
+        const smoothPop = rawPop * rawPop * (3 - 2 * rawPop);
+        state.popupProgress = smoothPop;
+        popupMount.visible = smoothPop > 0.01;
+        if (popupMount.visible) {
+          popupTrunkPivot.position.z = 0.004 + smoothPop * 0.14;
+          popupTrunkPivot.scale.set(1, Math.max(0.01, smoothPop), 1);
+          popupTiers.forEach((t, idx) => {
+            const p = THREE.MathUtils.clamp((smoothPop - idx * 0.08) / (1 - idx * 0.08), 0, 1);
+            t.pivot.position.z = 0.004 + p * t.zLift;
+            t.pivot.rotation.x = -p * 0.16;
+            t.pivot.scale.set(0.86 + 0.14 * p, 0.2 + 0.8 * p, 1);
+          });
+          popupStarPivot.position.z = 0.01 + smoothPop * 0.52;
+          popupStarPivot.scale.setScalar(Math.max(0.001, smoothPop));
+          popupStarPivot.rotation.z = Math.sin(elapsed * 1.8) * 0.08;
+        }
+
+        // Wish star subtle pulse when Spread 2 is open
+        state.wishGlow = Math.max(0, state.wishGlow - dt * 1.4);
+        if (state.stage === STAGE.CARD_SPREAD_2) {
+          wishStarHit.material.opacity = 0.24 + Math.sin(elapsed * 3.2) * 0.12 + state.wishGlow * 0.65;
+          const ws = 1.0 + state.wishGlow * 0.55;
+          wishStarHit.scale.setScalar(ws);
+        } else {
+          wishStarHit.material.opacity = 0;
+        }
+
+        // 7. Wax Fracture Shards Physics
+        waxShards.forEach((sh) => {
+          if (!sh.active) return;
+          sh.life += dt;
+          sh.vy -= 9.6 * dt;
+          sh.mesh.position.x += sh.vx * dt;
+          sh.mesh.position.y += sh.vy * dt;
+          sh.mesh.position.z += sh.vz * dt;
+          sh.mesh.rotation.x += sh.rx * dt;
+          sh.mesh.rotation.y += sh.ry * dt;
+          sh.mesh.rotation.z += sh.rz * dt;
+          const fade = 1 - THREE.MathUtils.clamp((sh.life - 0.55) / 0.65, 0, 1);
+          sh.mesh.material.opacity = fade;
+          if (sh.life > 1.25) {
+            sh.active = false;
+            sh.mesh.visible = false;
+          }
+        });
+
+        // 8. Snowfall, Bokeh Breathing & Gold Sparkles
+        const sAttr = snowGeo.attributes.position;
+        for (let i = 0; i < SNOW_COUNT; i++) {
+          let x = sAttr.getX(i) + (snowVel[i * 3] + Math.sin(elapsed * 0.7 + snowVel[i * 3 + 2]) * 0.12) * dt;
+          let y = sAttr.getY(i) + snowVel[i * 3 + 1] * dt;
+          if (y < -8) { y = 8; x = (Math.random() - 0.5) * 22; }
+          if (x > 11) x = -11;
+          if (x < -11) x = 11;
+          sAttr.setXYZ(i, x, y, sAttr.getZ(i));
+        }
+        sAttr.needsUpdate = true;
+
+        bokehMat.opacity = 0.18 + Math.sin(elapsed * 0.9) * 0.05;
+
+        const spAttr = sparkGeo.attributes.position;
+        let anySpark = false;
+        for (let i = 0; i < SPARK_MAX; i++) {
+          const s = sparks[i];
+          if (!s.active) continue;
+          anySpark = true;
+          s.life += dt;
+          if (s.life >= s.maxLife) {
+            s.active = false;
+            spAttr.setXYZ(i, 0, -999, 0);
+          } else {
+            s.vy -= 1.3 * dt;
+            s.vx *= 0.985;
+            s.vz *= 0.985;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.z += s.vz * dt;
+            spAttr.setXYZ(i, s.x, s.y, s.z);
+          }
+        }
+        if (anySpark) spAttr.needsUpdate = true;
+
+        // 9. Smooth responsive camera zoom
+        const targetCamZ = getTargetCameraZ();
+        camera.position.z = damp(camera.position.z, targetCamZ, 4.2);
+        camera.position.x = damp(camera.position.x, state.smoothNx * 0.25, 3.0);
+        camera.position.y = damp(camera.position.y, 0.12 + state.smoothNy * 0.18, 3.0);
+        camera.lookAt(0, 0.02, 0);
+
+        renderer.render(scene, camera);
+      }
+
+      // Initialize UI & start render loop
+      updateUIForStage();
+      animate();
+
+      // Dismiss loader smoothly once first frame renders
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          document.getElementById('loader').classList.add('done');
+        }, 180);
+      });
+    })();
+  </script>
+</body>
+</html>

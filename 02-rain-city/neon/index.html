@@ -1,0 +1,3732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>雾川 · 3D 雨夜微缩山城沙盘</title>
+<style>
+  :root {
+    --bg-glass: rgba(10, 14, 22, 0.72);
+    --border-glass: rgba(255, 214, 165, 0.18);
+    --text-main: #f4ece1;
+    --text-muted: rgba(244, 236, 225, 0.62);
+    --accent-amber: #ff9f43;
+    --accent-red: #e84c3d;
+    --accent-ice: #8ecae6;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #070a10;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: var(--text-main);
+  }
+
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    cursor: grab;
+  }
+  #canvas-container:active {
+    cursor: grabbing;
+  }
+
+  /* Subtle vignette for miniature cinema feel */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 54%, rgba(4, 7, 13, 0.56) 100%);
+    z-index: 2;
+  }
+
+  /* Top-left exhibition plaque */
+  .title-card {
+    position: fixed;
+    top: 22px;
+    left: 24px;
+    z-index: 10;
+    padding: 14px 20px 13px;
+    background: var(--bg-glass);
+    border: 1px solid var(--border-glass);
+    border-radius: 14px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    pointer-events: none;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .title-main {
+    font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: #fff6e9;
+    text-shadow: 0 0 18px rgba(255, 148, 66, 0.35);
+    line-height: 1.1;
+  }
+
+  .title-en {
+    font-size: 11px;
+    letter-spacing: 0.24em;
+    color: rgba(255, 198, 138, 0.72);
+    text-transform: uppercase;
+  }
+
+  .title-sub {
+    margin-top: 6px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .weather-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-amber);
+    box-shadow: 0 0 8px var(--accent-amber);
+    transition: background 0.5s, box-shadow 0.5s;
+  }
+
+  /* Tour progress banner */
+  .tour-banner {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-16px);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 12;
+    min-width: 280px;
+    padding: 10px 18px 11px;
+    background: rgba(11, 15, 24, 0.82);
+    border: 1px solid rgba(255, 174, 96, 0.35);
+    border-radius: 999px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    transition: opacity 0.4s ease, transform 0.4s ease;
+  }
+
+  .tour-banner.active {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .tour-banner-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+
+  .tour-phase {
+    color: #ffd7a6;
+    letter-spacing: 0.08em;
+    font-weight: 500;
+  }
+
+  .tour-timer {
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  .tour-bar-track {
+    width: 100%;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .tour-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #ff7b3a, #ffbe6b);
+    box-shadow: 0 0 10px rgba(255, 160, 75, 0.8);
+    border-radius: 999px;
+    transition: width 0.08s linear;
+  }
+
+  /* Bottom floating dock */
+  .control-dock {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    background: var(--bg-glass);
+    border: 1px solid var(--border-glass);
+    border-radius: 999px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  .weather-group {
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .dock-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    padding: 7px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.25s ease;
+    white-space: nowrap;
+  }
+
+  .dock-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
+  .dock-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.09);
+  }
+
+  .dock-btn.weather-active[data-weather="clear"] {
+    background: linear-gradient(135deg, rgba(255, 196, 102, 0.28), rgba(255, 146, 62, 0.22));
+    color: #ffe3b0;
+    box-shadow: inset 0 0 0 1px rgba(255, 200, 120, 0.45), 0 0 14px rgba(255, 174, 80, 0.25);
+  }
+
+  .dock-btn.weather-active[data-weather="rain"] {
+    background: linear-gradient(135deg, rgba(232, 92, 62, 0.34), rgba(255, 152, 66, 0.24));
+    color: #ffe8d2;
+    box-shadow: inset 0 0 0 1px rgba(255, 162, 102, 0.5), 0 0 16px rgba(235, 100, 62, 0.32);
+  }
+
+  .dock-btn.weather-active[data-weather="snow"] {
+    background: linear-gradient(135deg, rgba(132, 198, 238, 0.3), rgba(188, 224, 252, 0.2));
+    color: #e4f4ff;
+    box-shadow: inset 0 0 0 1px rgba(164, 214, 248, 0.5), 0 0 16px rgba(130, 196, 240, 0.28);
+  }
+
+  .dock-divider {
+    width: 1px;
+    height: 20px;
+    background: rgba(255, 255, 255, 0.14);
+    margin: 0 2px;
+  }
+
+  .tour-btn {
+    background: linear-gradient(135deg, rgba(236, 104, 58, 0.88), rgba(214, 68, 48, 0.88));
+    color: #fff8f0;
+    padding: 8px 17px;
+    box-shadow: 0 4px 16px rgba(226, 84, 52, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .tour-btn:hover {
+    background: linear-gradient(135deg, rgba(248, 122, 72, 0.96), rgba(228, 82, 58, 0.96));
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
+
+  .tour-btn.running {
+    background: linear-gradient(135deg, rgba(255, 174, 72, 0.32), rgba(235, 96, 56, 0.32));
+    color: #ffdfba;
+    box-shadow: inset 0 0 0 1px rgba(255, 178, 92, 0.65), 0 0 18px rgba(255, 148, 66, 0.3);
+  }
+
+  .icon-btn {
+    padding: 8px 11px;
+  }
+
+  .icon-btn.sound-on {
+    color: #ffd59e;
+    background: rgba(255, 178, 96, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(255, 186, 112, 0.35);
+  }
+
+  .hint-pill {
+    position: fixed;
+    bottom: 26px;
+    right: 24px;
+    z-index: 10;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: rgba(244, 236, 225, 0.45);
+    pointer-events: none;
+  }
+
+  /* Loading veil */
+  #loader {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: radial-gradient(circle at center, #121926 0%, #06090f 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    transition: opacity 0.7s ease, visibility 0.7s ease;
+  }
+
+  #loader.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .loader-title {
+    font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
+    font-size: 36px;
+    letter-spacing: 0.32em;
+    color: #ffe9cd;
+    text-shadow: 0 0 28px rgba(255, 136, 62, 0.45);
+    padding-left: 0.32em;
+  }
+
+  .loader-sub {
+    font-size: 12px;
+    letter-spacing: 0.22em;
+    color: rgba(244, 236, 225, 0.55);
+  }
+
+  @media (max-width: 720px) {
+    .title-card { top: 14px; left: 14px; padding: 10px 14px; }
+    .title-main { font-size: 20px; }
+    .hint-pill { display: none; }
+    .control-dock { bottom: 16px; padding: 6px 8px; gap: 5px; max-width: 96vw; }
+    .dock-btn { padding: 6px 10px; font-size: 12px; }
+    .tour-btn { padding: 7px 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="loader">
+  <div class="loader-title">雾川</div>
+  <div class="loader-sub">正在构筑微缩临江山城沙盘…</div>
+</div>
+
+<div id="canvas-container"></div>
+<div class="vignette"></div>
+
+<header class="title-card">
+  <div class="title-row">
+    <div class="title-main">雾川</div>
+    <div class="title-en">WUCHUAN</div>
+  </div>
+  <div class="title-sub">
+    <span class="weather-dot" id="weather-dot"></span>
+    <span id="weather-caption">临江微缩山城 · 雨夜沙盘</span>
+  </div>
+</header>
+
+<div class="tour-banner" id="tour-banner">
+  <div class="tour-banner-top">
+    <span class="tour-phase" id="tour-phase">高空俯冲</span>
+    <span class="tour-timer" id="tour-timer">00:00 / 00:30</span>
+  </div>
+  <div class="tour-bar-track">
+    <div class="tour-bar-fill" id="tour-bar-fill"></div>
+  </div>
+</div>
+
+<nav class="control-dock" aria-label="场景控制">
+  <div class="weather-group" role="group" aria-label="天气切换">
+    <button class="dock-btn" data-weather="clear" id="btn-clear" title="切换至晴夜">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+      <span>晴</span>
+    </button>
+    <button class="dock-btn weather-active" data-weather="rain" id="btn-rain" title="切换至雨夜">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M16 13v8M8 13v8M12 15v6"/>
+        <path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/>
+      </svg>
+      <span>雨</span>
+    </button>
+    <button class="dock-btn" data-weather="snow" id="btn-snow" title="切换至雪夜">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="2" x2="12" y2="22"/>
+        <line x1="2" y1="12" x2="22" y2="12"/>
+        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+        <line x1="19.07" y1="4.93" x2="4.93" y2="19.07"/>
+      </svg>
+      <span>雪</span>
+    </button>
+  </div>
+
+  <div class="dock-divider"></div>
+
+  <button class="dock-btn tour-btn" id="btn-tour" title="30秒自动漫游">
+    <svg id="tour-icon-play" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M8 5.14v14l11-7-11-7z"/>
+    </svg>
+    <svg id="tour-icon-stop" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+      <rect x="6" y="6" width="12" height="12" rx="2"/>
+    </svg>
+    <span id="tour-label">自动漫游</span>
+  </button>
+
+  <div class="dock-divider"></div>
+
+  <button class="dock-btn icon-btn" id="btn-sound" title="环境音效开关">
+    <svg id="sound-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+      <line x1="23" y1="9" x2="17" y2="15"/>
+      <line x1="17" y1="9" x2="23" y2="15"/>
+    </svg>
+    <svg id="sound-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+    </svg>
+  </button>
+
+  <button class="dock-btn icon-btn" id="btn-reset" title="重置全景视角">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+      <polyline points="3 3 3 8 8 8"/>
+    </svg>
+  </button>
+</nav>
+
+<div class="hint-pill">左键旋转 · 右键平移 · 滚轮缩放</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* ============================================================================
+   1. DETERMINISTIC PRNG & MATH HELPERS
+============================================================================ */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20260718);
+const randRange = (a, b) => a + (b - a) * rand();
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const smoothstep = (e0, e1, x) => {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ============================================================================
+   2. RENDERER, SCENE, CAMERA & POST-PROCESSING
+============================================================================ */
+const container = document.getElementById('canvas-container');
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+  stencil: false
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x090d16);
+scene.fog = new THREE.FogExp2(0x0d1524, 0.0145);
+
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.25, 240);
+const HERO_POS = new THREE.Vector3(24.8, 23.2, 38.2);
+const HERO_TARGET = new THREE.Vector3(0.0, 5.2, -0.3);
+camera.position.copy(HERO_POS);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HERO_TARGET);
+controls.enableDamping = true;
+controls.dampingFactor = 0.055;
+controls.minDistance = 4.2;
+controls.maxDistance = 68;
+controls.maxPolarAngle = Math.PI * 0.485;
+controls.minPolarAngle = 0.14;
+controls.update();
+
+// Post-processing with subtle cinema bloom
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.52, // strength
+  0.55, // radius
+  0.66  // threshold
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+/* ============================================================================
+   3. PROCEDURAL TEXTURES (100% CANVAS2D GENERATED)
+============================================================================ */
+function makeCanvas(w, h, drawFn) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  drawFn(ctx, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeLinearCanvas(w, h, drawFn) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  drawFn(ctx, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Dark walnut grain for tabletop diorama plinth
+const woodTex = makeCanvas(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#261710';
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 360; i++) {
+    const y = rand() * h;
+    const thick = 1 + rand() * 3.5;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(62,38,24,0.24)' : 'rgba(14,8,5,0.28)';
+    ctx.fillRect(0, y, w, thick);
+  }
+  ctx.strokeStyle = 'rgba(84,52,32,0.16)';
+  for (let i = 0; i < 45; i++) {
+    ctx.beginPath();
+    const y0 = rand() * h;
+    ctx.moveTo(0, y0);
+    ctx.bezierCurveTo(w * 0.33, y0 + randRange(-14, 14), w * 0.66, y0 + randRange(-14, 14), w, y0);
+    ctx.stroke();
+  }
+});
+woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+woodTex.repeat.set(3, 1);
+
+// Engraved brass nameplate for plinth front
+const plaqueTex = makeCanvas(512, 128, (ctx, w, h) => {
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, '#916e3a');
+  g.addColorStop(0.45, '#d9b574');
+  g.addColorStop(0.55, '#c49d5a');
+  g.addColorStop(1, '#78592b');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle brushed metal lines
+  ctx.strokeStyle = 'rgba(255,244,214,0.12)';
+  for (let y = 0; y < h; y += 2) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#3c2a12';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, w - 20, h - 20);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(16, 16, w - 32, h - 32);
+
+  // Corner rivets
+  [[24, 24], [w - 24, 24], [24, h - 24], [w - 24, h - 24]].forEach(([rx, ry]) => {
+    ctx.fillStyle = '#473215';
+    ctx.beginPath();
+    ctx.arc(rx, ry, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.fillStyle = '#261909';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 46px "Songti SC", "STSong", "Noto Serif SC", serif';
+  ctx.fillText('雾  川', w * 0.5, h * 0.44);
+  ctx.font = '600 15px -apple-system, sans-serif';
+  ctx.fillStyle = '#3c2810';
+  ctx.fillText('W U C H U A N   ·   M I N I A T U R E   D I O R A M A', w * 0.5, h * 0.78);
+});
+
+// Traditional dark slate Chinese roof tiles (小青瓦)
+const roofTileTex = makeCanvas(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#1f2630';
+  ctx.fillRect(0, 0, w, h);
+  const cols = 16;
+  const rows = 10;
+  const cw = w / cols;
+  const rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = c * cw;
+      const y = r * rh;
+      const shade = 26 + ((r * 7 + c * 13) % 14);
+      const gr = ctx.createLinearGradient(x, y, x + cw, y);
+      gr.addColorStop(0, `rgb(${shade - 6},${shade},${shade + 8})`);
+      gr.addColorStop(0.5, `rgb(${shade + 14},${shade + 18},${shade + 26})`);
+      gr.addColorStop(1, `rgb(${shade - 8},${shade - 2},${shade + 5})`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(x, y, cw, rh);
+      ctx.fillStyle = 'rgba(6,10,16,0.55)';
+      ctx.fillRect(x, y + rh - 2.5, cw, 2.5);
+    }
+  }
+});
+roofTileTex.wrapS = roofTileTex.wrapT = THREE.RepeatWrapping;
+roofTileTex.repeat.set(3, 2);
+
+// Stratified cliff rock & mountain stone texture
+const rockTex = makeCanvas(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#20262d';
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 480; i++) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const rw = 24 + rand() * 90;
+    const rh = 6 + rand() * 22;
+    const v = 22 + Math.floor(rand() * 28);
+    ctx.fillStyle = `rgba(${v},${v + 5},${v + 9},0.45)`;
+    ctx.fillRect(x, y, rw, rh);
+  }
+  // Subtle damp moss streaks
+  for (let i = 0; i < 140; i++) {
+    ctx.fillStyle = `rgba(34, 56, 38, ${0.14 + rand() * 0.2})`;
+    ctx.beginPath();
+    ctx.ellipse(rand() * w, rand() * h, 8 + rand() * 26, 4 + rand() * 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Cracks
+  ctx.strokeStyle = 'rgba(8, 10, 14, 0.5)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 65; i++) {
+    ctx.beginPath();
+    const sx = rand() * w, sy = rand() * h;
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + randRange(-55, 55), sy + randRange(-18, 18));
+    ctx.stroke();
+  }
+});
+rockTex.wrapS = rockTex.wrapT = THREE.RepeatWrapping;
+rockTex.repeat.set(6, 5);
+
+// Flagstone wet stone texture & puddle mask
+const stoneTex = makeCanvas(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#181e27';
+  ctx.fillRect(0, 0, w, h);
+  const rows = 12;
+  const rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = (r % 2) * -28;
+    while (x < w) {
+      const bw = 42 + Math.floor(rand() * 52);
+      const tone = 34 + Math.floor(rand() * 24);
+      ctx.fillStyle = `rgb(${tone},${tone + 5},${tone + 12})`;
+      ctx.fillRect(x + 2, r * rh + 2, bw - 4, rh - 4);
+      // subtle worn sheen
+      ctx.fillStyle = 'rgba(255,255,255,0.035)';
+      ctx.fillRect(x + 4, r * rh + 4, bw - 10, rh * 0.4);
+      x += bw;
+    }
+  }
+});
+stoneTex.wrapS = stoneTex.wrapT = THREE.RepeatWrapping;
+stoneTex.repeat.set(5, 2);
+
+const puddleMaskTex = makeLinearCanvas(512, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#555555';
+  ctx.fillRect(0, 0, w, h);
+  // Organic glossy puddle blobs along the street
+  for (let i = 0; i < 42; i++) {
+    const cx = rand() * w;
+    const cy = h * (0.2 + rand() * 0.6);
+    const rx = 28 + rand() * 72;
+    const ry = 12 + rand() * 34;
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+    g.addColorStop(0, 'rgba(255,255,255,0.92)');
+    g.addColorStop(0.65, 'rgba(220,220,220,0.55)');
+    g.addColorStop(1, 'rgba(85,85,85,0)');
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    ctx.translate(-cx, -cy);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+});
+puddleMaskTex.wrapS = puddleMaskTex.wrapT = THREE.RepeatWrapping;
+
+// Retaining stone masonry texture
+const masonryTex = makeCanvas(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#151920';
+  ctx.fillRect(0, 0, w, h);
+  const rows = 8;
+  const rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = (r % 2) * -18;
+    while (x < w) {
+      const bw = 34 + Math.floor(rand() * 28);
+      const v = 40 + Math.floor(rand() * 22);
+      ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+      ctx.fillRect(x + 2, r * rh + 2, bw - 3, rh - 3);
+      x += bw;
+    }
+  }
+});
+masonryTex.wrapS = masonryTex.wrapT = THREE.RepeatWrapping;
+masonryTex.repeat.set(4, 2);
+
+// Timber stilt-house facade textures (multiple lit lattice window variations)
+function createFacadeTextures(variantSeed) {
+  const r = mulberry32(variantSeed);
+  const colorCanvas = document.createElement('canvas');
+  const emissiveCanvas = document.createElement('canvas');
+  colorCanvas.width = emissiveCanvas.width = 256;
+  colorCanvas.height = emissiveCanvas.height = 256;
+  const cCtx = colorCanvas.getContext('2d');
+  const eCtx = emissiveCanvas.getContext('2d');
+
+  // Timber & dark plaster base
+  const wallTone = r() > 0.45 ? '#35241b' : '#2c221d';
+  cCtx.fillStyle = wallTone;
+  cCtx.fillRect(0, 0, 256, 256);
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, 256, 256);
+
+  // Horizontal wooden plank lines
+  cCtx.strokeStyle = 'rgba(15, 9, 6, 0.48)';
+  cCtx.lineWidth = 2;
+  for (let y = 0; y < 256; y += 16) {
+    cCtx.beginPath();
+    cCtx.moveTo(0, y);
+    cCtx.lineTo(256, y);
+    cCtx.stroke();
+  }
+
+  // Vertical dark timber columns & horizontal beams
+  cCtx.fillStyle = '#1b110c';
+  [0, 120, 240].forEach(x => cCtx.fillRect(x, 0, 16, 256));
+  [0, 122, 242].forEach(y => cCtx.fillRect(0, y, 256, 14));
+
+  // Draw 2x2 Chinese wooden lattice windows
+  const winSlots = [
+    [24, 24, 88, 86],
+    [144, 24, 88, 86],
+    [24, 144, 88, 86],
+    [144, 144, 88, 86]
+  ];
+
+  const palette = ['#ffb554', '#ff8c38', '#ffe0a3', '#e87834', '#ffc778', '#ffdcb0'];
+
+  winSlots.forEach(([wx, wy, ww, wh]) => {
+    const lit = r() > 0.44;
+    if (lit) {
+      const col = palette[Math.floor(r() * palette.length)];
+      const dim = 0.65 + r() * 0.35;
+      const grad = cCtx.createLinearGradient(wx, wy, wx, wy + wh);
+      grad.addColorStop(0, '#fff3d4');
+      grad.addColorStop(0.55, col);
+      grad.addColorStop(1, '#b85319');
+      cCtx.fillStyle = grad;
+      cCtx.fillRect(wx, wy, ww, wh);
+
+      const eGrad = eCtx.createLinearGradient(wx, wy, wx, wy + wh);
+      eGrad.addColorStop(0, `rgba(255, 234, 184, ${dim.toFixed(2)})`);
+      eGrad.addColorStop(0.6, col);
+      eGrad.addColorStop(1, `rgba(175, 72, 20, ${(dim * 0.85).toFixed(2)})`);
+      eCtx.fillStyle = eGrad;
+      eCtx.fillRect(wx, wy, ww, wh);
+    } else {
+      cCtx.fillStyle = '#18202b';
+      cCtx.fillRect(wx, wy, ww, wh);
+    }
+
+    // Wooden lattice mullions (花窗格栅)
+    const drawLattice = (ctx) => {
+      ctx.strokeStyle = '#1d120c';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(wx, wy, ww, wh);
+      ctx.lineWidth = 2.5;
+      for (let gx = 1; gx <= 3; gx++) {
+        const px = wx + (ww * gx) / 4;
+        ctx.beginPath(); ctx.moveTo(px, wy); ctx.lineTo(px, wy + wh); ctx.stroke();
+      }
+      for (let gy = 1; gy <= 2; gy++) {
+        const py = wy + (wh * gy) / 3;
+        ctx.beginPath(); ctx.moveTo(wx, py); ctx.lineTo(wx + ww, py); ctx.stroke();
+      }
+    };
+    drawLattice(cCtx);
+    // Mask lattice bars out of emissive too!
+    eCtx.strokeStyle = '#000000';
+    eCtx.lineWidth = 4.5;
+    eCtx.strokeRect(wx, wy, ww, wh);
+    eCtx.lineWidth = 2.8;
+    for (let gx = 1; gx <= 3; gx++) {
+      const px = wx + (ww * gx) / 4;
+      eCtx.beginPath(); eCtx.moveTo(px, wy); eCtx.lineTo(px, wy + wh); eCtx.stroke();
+    }
+    for (let gy = 1; gy <= 2; gy++) {
+      const py = wy + (wh * gy) / 3;
+      eCtx.beginPath(); eCtx.moveTo(wx, py); eCtx.lineTo(wx + ww, py); eCtx.stroke();
+    }
+  });
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(emissiveCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
+}
+
+const facadeVariants = [101, 202, 303, 404, 505].map(createFacadeTextures);
+
+// Modern-mountain concrete apartment texture for Through-Building Monorail Station
+function createApartmentTexture() {
+  const c = document.createElement('canvas');
+  const e = document.createElement('canvas');
+  c.width = e.width = 512;
+  c.height = e.height = 512;
+  const cc = c.getContext('2d');
+  const ec = e.getContext('2d');
+  cc.fillStyle = '#343b46';
+  cc.fillRect(0, 0, 512, 512);
+  ec.fillStyle = '#000000';
+  ec.fillRect(0, 0, 512, 512);
+
+  // Subtle horizontal slab ledges
+  for (let row = 0; row < 4; row++) {
+    const y = row * 128;
+    cc.fillStyle = '#242a33';
+    cc.fillRect(0, y, 512, 16);
+    for (let col = 0; col < 5; col++) {
+      const x = 18 + col * 98;
+      const wy = y + 26;
+      const lit = rand() > 0.28;
+      if (lit) {
+        const warm = rand() > 0.25 ? '#ffbc6b' : '#ffe6bd';
+        cc.fillStyle = warm;
+        cc.fillRect(x, wy, 74, 72);
+        ec.fillStyle = warm;
+        ec.fillRect(x, wy, 74, 72);
+      } else {
+        cc.fillStyle = '#151b24';
+        cc.fillRect(x, wy, 74, 72);
+      }
+      cc.strokeStyle = '#1c222b';
+      cc.lineWidth = 4;
+      cc.strokeRect(x, wy, 74, 72);
+      ec.strokeStyle = '#000';
+      ec.lineWidth = 5;
+      ec.strokeRect(x, wy, 74, 72);
+      ec.beginPath(); ec.moveTo(x + 37, wy); ec.lineTo(x + 37, wy + 72); ec.stroke();
+    }
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(e);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
+}
+const aptTex = createApartmentTexture();
+
+// Calligraphic glowing vertical shop sign generator (strictly fictional Wuchuan names!)
+function createSignTexture(text, bgColor = '#7d1512', textColor = '#ffe4a8', borderColor = '#f0a852', horizontal = false) {
+  const w = horizontal ? 512 : 128;
+  const h = horizontal ? 128 : 384;
+  return makeCanvas(w, h, (ctx) => {
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle lantern glow gradient
+    const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, Math.max(w, h) * 0.65);
+    g.addColorStop(0, 'rgba(255, 224, 150, 0.25)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0.25)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(15, 15, w - 30, h - 30);
+
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (horizontal) {
+      ctx.font = 'bold 54px "Songti SC", "STSong", "Noto Serif SC", serif';
+      ctx.fillText(text, w / 2, h / 2 + 2);
+    } else {
+      const chars = [...text];
+      const fontSize = chars.length <= 3 ? 62 : 52;
+      ctx.font = `bold ${fontSize}px "Songti SC", "STSong", "Noto Serif SC", serif`;
+      const step = (h - 68) / chars.length;
+      chars.forEach((ch, idx) => {
+        ctx.fillText(ch, w / 2, 38 + step * (idx + 0.5));
+      });
+    }
+  });
+}
+
+// Soft glow sprite texture (for lanterns, mist, stars, sparkles)
+const softGlowTex = makeCanvas(128, 128, (ctx, w, h) => {
+  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25, 'rgba(255,232,190,0.75)');
+  g.addColorStop(0.6, 'rgba(255,158,76,0.2)');
+  g.addColorStop(1, 'rgba(255,120,40,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+});
+
+const mistTex = makeCanvas(256, 256, (ctx, w, h) => {
+  const g = ctx.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2);
+  g.addColorStop(0, 'rgba(195,214,238,0.42)');
+  g.addColorStop(0.5, 'rgba(160,185,215,0.16)');
+  g.addColorStop(1, 'rgba(130,155,190,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+});
+
+const snowFlakeTex = makeCanvas(64, 64, (ctx, w, h) => {
+  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(232,244,255,0.8)');
+  g.addColorStop(1, 'rgba(200,226,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+});
+
+/* ============================================================================
+   4. CUSTOM REAL-TIME PLANAR WET REFLECTOR (RIVER & WET LANTERN STREET)
+============================================================================ */
+class WetReflector extends THREE.Mesh {
+  constructor(geometry, options = {}) {
+    const textureWidth = options.textureWidth || 512;
+    const textureHeight = options.textureHeight || 512;
+    const clipBias = options.clipBias || 0.004;
+    const isWater = !!options.isWater;
+
+    const renderTarget = new THREE.WebGLRenderTarget(textureWidth, textureHeight, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter
+    });
+
+    const textureMatrix = new THREE.Matrix4();
+
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: renderTarget.texture },
+        tBase: { value: options.baseMap || null },
+        tPuddle: { value: options.puddleMap || null },
+        textureMatrix: { value: textureMatrix },
+        uTime: { value: 0 },
+        uRain: { value: 1.0 },
+        uSnow: { value: 0.0 },
+        uBaseColor: { value: new THREE.Color(options.color || (isWater ? 0x091620 : 0x161b24)) },
+        uIsWater: { value: isWater ? 1.0 : 0.0 },
+        uReflectStrength: { value: options.reflectStrength ?? (isWater ? 0.88 : 0.82) }
+      },
+      vertexShader: /* glsl */ `
+        uniform mat4 textureMatrix;
+        varying vec4 vUvReflect;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        void main() {
+          vUv = uv;
+          vUvReflect = textureMatrix * vec4(position, 1.0);
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse;
+        uniform sampler2D tBase;
+        uniform sampler2D tPuddle;
+        uniform float uTime;
+        uniform float uRain;
+        uniform float uSnow;
+        uniform vec3 uBaseColor;
+        uniform float uIsWater;
+        uniform float uReflectStrength;
+
+        varying vec4 vUvReflect;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        // Expanding animated raindrop ripples on wet surfaces
+        vec2 rainRipples(vec2 pos, float t) {
+          vec2 offset = vec2(0.0);
+          vec2 cell = floor(pos);
+          vec2 f = fract(pos);
+          for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+              vec2 nb = vec2(float(x), float(y));
+              vec2 id = cell + nb;
+              float rnd = hash21(id);
+              if (rnd < 0.45) continue;
+              float phase = fract(t * (0.65 + rnd * 0.45) + rnd * 6.2831);
+              vec2 center = nb + vec2(hash21(id + 17.3), hash21(id + 31.7));
+              vec2 d = f - center;
+              float dist = length(d);
+              float ring = sin((dist - phase * 0.85) * 16.0) * exp(-dist * 5.2) * (1.0 - phase) * smoothstep(0.0, 0.12, phase);
+              offset += (d / max(dist, 0.001)) * ring * 0.0055;
+            }
+          }
+          return offset;
+        }
+
+        void main() {
+          vec2 projUv = vUvReflect.xy / max(vUvReflect.w, 0.0001);
+
+          if (uIsWater > 0.5) {
+            // Flowing river waves + subtle organic raindrop ripples
+            float w1 = sin(vWorldPos.x * 1.35 + uTime * 1.45 + vWorldPos.z * 0.85) * 0.0042;
+            float w2 = cos(vWorldPos.x * 2.5 - uTime * 1.9 + vWorldPos.z * 1.7) * 0.0028;
+            vec2 rip = rainRipples(vWorldPos.xz * 0.58, uTime) * uRain;
+            vec2 distUv = clamp(projUv + vec2(w1 + w2, w2 * 0.9) + rip, 0.002, 0.998);
+
+            // Soft vertical wet-streak blur for shimmering night reflections on river!
+            vec3 refl = texture2D(tDiffuse, distUv).rgb * 0.46
+                      + texture2D(tDiffuse, clamp(distUv + vec2(0.0, 0.012), 0.002, 0.998)).rgb * 0.27
+                      + texture2D(tDiffuse, clamp(distUv - vec2(0.0, 0.012), 0.002, 0.998)).rgb * 0.27;
+
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 1.9);
+            float reflAmt = mix(0.52, 0.95, fresnel) * uReflectStrength;
+
+            vec3 waterCol = uBaseColor * (1.0 + uSnow * 0.4);
+            vec3 col = mix(waterCol, refl * 1.28, reflAmt);
+
+            // Delicate raindrop ring specular glint on dark water
+            float ripSpec = length(rip) * 3.8 * uRain;
+            col += vec3(0.52, 0.68, 0.85) * ripSpec;
+
+            float distCam = length(cameraPosition - vWorldPos);
+            float fogF = 1.0 - exp(-pow(distCam * 0.0095, 2.0));
+            col = mix(col, vec3(0.055, 0.085, 0.145), clamp(fogF * 0.55, 0.0, 0.65));
+            gl_FragColor = vec4(col, 0.96);
+          } else {
+            // Wet Lantern Street Flagstones with real-time puddle reflections!
+            vec3 stone = texture2D(tBase, vUv * vec2(7.0, 1.8)).rgb;
+            float puddle = texture2D(tPuddle, vUv).r;
+
+            // Rain makes entire street glossy with extra-mirror puddles; Clear dries it up; Snow frosts it
+            float wetness = uRain * mix(0.42, 1.0, smoothstep(0.32, 0.78, puddle)) + (1.0 - uRain) * (1.0 - uSnow) * 0.08;
+            vec2 rip = rainRipples(vWorldPos.xz * 1.45, uTime) * uRain * smoothstep(0.42, 0.78, puddle) * 0.85;
+            vec2 distUv = clamp(projUv + rip + vec2(0.0, sin(vWorldPos.x * 8.0) * 0.0018), 0.002, 0.998);
+
+            // Softened mirror reflection + vertical wet shimmer
+            vec3 refl = texture2D(tDiffuse, distUv).rgb * 0.52
+                      + texture2D(tDiffuse, clamp(distUv + vec2(0.004, 0.007), 0.002, 0.998)).rgb * 0.24
+                      + texture2D(tDiffuse, clamp(distUv - vec2(0.004, 0.007), 0.002, 0.998)).rgb * 0.24;
+
+            vec3 darkWetStone = stone * mix(0.82, 0.42, wetness);
+            vec3 snowCol = mix(darkWetStone, vec3(0.76, 0.83, 0.92), uSnow * (0.48 + 0.35 * (1.0 - puddle)));
+
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            float fresnel = mix(0.55, 1.0, pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 1.6));
+            float rMix = wetness * fresnel * uReflectStrength * (1.0 - uSnow * 0.92);
+
+            vec3 col = mix(snowCol, refl * 1.38 + darkWetStone * 0.22, clamp(rMix, 0.0, 0.92));
+            // Puddle rim shimmer under rain
+            col += vec3(0.55, 0.48, 0.42) * length(rip) * 9.0 * uRain;
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        }
+      `,
+      transparent: isWater
+    });
+
+    super(geometry, material);
+
+    this.renderTarget = renderTarget;
+    this.textureMatrix = textureMatrix;
+    this.clipBias = clipBias;
+    this.virtualCamera = new THREE.PerspectiveCamera();
+    this._reflectorPlane = new THREE.Plane();
+    this._normal = new THREE.Vector3();
+    this._reflectorWorldPosition = new THREE.Vector3();
+    this._cameraWorldPosition = new THREE.Vector3();
+    this._rotationMatrix = new THREE.Matrix4();
+    this._lookAtPosition = new THREE.Vector3(0, 0, -1);
+    this._clipPlane = new THREE.Vector4();
+    this._view = new THREE.Vector3();
+    this._target = new THREE.Vector3();
+    this._q = new THREE.Vector4();
+    this._clipBias = clipBias;
+
+    this.onBeforeRender = (rend, scn, cam) => {
+      if (scn.userData.isReflecting) return;
+
+      this._reflectorWorldPosition.setFromMatrixPosition(this.matrixWorld);
+      this._cameraWorldPosition.setFromMatrixPosition(cam.matrixWorld);
+
+      this._rotationMatrix.extractRotation(this.matrixWorld);
+      this._normal.set(0, 0, 1).applyMatrix4(this._rotationMatrix);
+
+      this._view.subVectors(this._reflectorWorldPosition, this._cameraWorldPosition);
+      if (this._view.dot(this._normal) > 0) return;
+
+      this._view.reflect(this._normal).negate().add(this._reflectorWorldPosition);
+
+      this._rotationMatrix.extractRotation(cam.matrixWorld);
+      this._lookAtPosition.set(0, 0, -1).applyMatrix4(this._rotationMatrix).add(this._cameraWorldPosition);
+
+      this._target.subVectors(this._reflectorWorldPosition, this._lookAtPosition);
+      this._target.reflect(this._normal).negate().add(this._reflectorWorldPosition);
+
+      const vc = this.virtualCamera;
+      vc.position.copy(this._view);
+      vc.up.set(0, 1, 0).applyMatrix4(this._rotationMatrix).reflect(this._normal);
+      vc.lookAt(this._target);
+      vc.far = cam.far;
+      vc.updateMatrixWorld();
+      vc.projectionMatrix.copy(cam.projectionMatrix);
+
+      this.textureMatrix.set(
+        0.5, 0.0, 0.0, 0.5,
+        0.0, 0.5, 0.0, 0.5,
+        0.0, 0.0, 0.5, 0.5,
+        0.0, 0.0, 0.0, 1.0
+      );
+      this.textureMatrix.multiply(vc.projectionMatrix);
+      this.textureMatrix.multiply(vc.matrixWorldInverse);
+      this.textureMatrix.multiply(this.matrixWorld);
+
+      // Oblique near-plane clipping
+      this._reflectorPlane.setFromNormalAndCoplanarPoint(this._normal, this._reflectorWorldPosition);
+      this._reflectorPlane.applyMatrix4(vc.matrixWorldInverse);
+      this._clipPlane.set(
+        this._reflectorPlane.normal.x,
+        this._reflectorPlane.normal.y,
+        this._reflectorPlane.normal.z,
+        this._reflectorPlane.constant
+      );
+
+      const proj = vc.projectionMatrix;
+      this._q.x = (Math.sign(this._clipPlane.x) + proj.elements[8]) / proj.elements[0];
+      this._q.y = (Math.sign(this._clipPlane.y) + proj.elements[9]) / proj.elements[5];
+      this._q.z = -1.0;
+      this._q.w = (1.0 + proj.elements[10]) / proj.elements[14];
+      this._clipPlane.multiplyScalar(2.0 / this._clipPlane.dot(this._q));
+
+      proj.elements[2] = this._clipPlane.x;
+      proj.elements[6] = this._clipPlane.y;
+      proj.elements[10] = this._clipPlane.z + 1.0 - this._clipBias;
+      proj.elements[14] = this._clipPlane.w;
+
+      // Render reflection pass cleanly
+      scn.userData.isReflecting = true;
+      const prevVis = this.visible;
+      this.visible = false;
+      const prevTarget = rend.getRenderTarget();
+      const prevXr = rend.xr.enabled;
+      const prevShadowAuto = rend.shadowMap.autoUpdate;
+
+      rend.xr.enabled = false;
+      rend.shadowMap.autoUpdate = false;
+      rend.setRenderTarget(this.renderTarget);
+      rend.state.buffers.depth.setMask(true);
+      if (rend.autoClear === false) rend.clear();
+      rend.render(scn, vc);
+
+      rend.xr.enabled = prevXr;
+      rend.shadowMap.autoUpdate = prevShadowAuto;
+      rend.setRenderTarget(prevTarget);
+      this.visible = prevVis;
+      scn.userData.isReflecting = false;
+    };
+  }
+}
+
+/* ============================================================================
+   5. LIGHTING, SKY DOME, STARS & MOON
+============================================================================ */
+const hemiLight = new THREE.HemisphereLight(0x46638c, 0x1a1310, 0.78);
+scene.add(hemiLight);
+
+const moonLight = new THREE.DirectionalLight(0x88b4e8, 1.05);
+moonLight.position.set(-22, 32, 18);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(2048, 2048);
+moonLight.shadow.camera.near = 6;
+moonLight.shadow.camera.far = 85;
+moonLight.shadow.camera.left = -24;
+moonLight.shadow.camera.right = 24;
+moonLight.shadow.camera.top = 24;
+moonLight.shadow.camera.bottom = -24;
+moonLight.shadow.bias = -0.0005;
+scene.add(moonLight);
+
+// Soft warm studio bounce & front-plinth gallery accent so the tabletop wooden diorama reads tangibly
+const rimLight = new THREE.DirectionalLight(0xffb570, 0.42);
+rimLight.position.set(18, 12, -20);
+scene.add(rimLight);
+
+const frontPlinthLight = new THREE.DirectionalLight(0xe8d4be, 0.72);
+frontPlinthLight.position.set(8, 12, 34);
+scene.add(frontPlinthLight);
+
+// Subtle dedicated museum spotlight grazing the front brass nameplate
+const plaqueLight = new THREE.PointLight(0xffddb0, 2.2, 12, 1.5);
+plaqueLight.position.set(0, 0.6, 20.5);
+scene.add(plaqueLight);
+
+// Warm city ambient glow point lights (strategically placed for rich local lighting without killing FPS)
+const cityLights = [];
+function addCityLight(x, y, z, color, intensity, distance) {
+  const pl = new THREE.PointLight(color, intensity, distance, 1.55);
+  pl.position.set(x, y, z);
+  scene.add(pl);
+  cityLights.push({ light: pl, baseIntensity: intensity, phase: rand() * Math.PI * 2 });
+  return pl;
+}
+
+// Lantern street warm glow pools
+addCityLight(-8.5, 4.8, 3.6, 0xff6b35, 7.5, 13);
+addCityLight(-2.2, 4.9, 3.6, 0xff843d, 8.5, 14);
+addCityLight(3.8, 4.9, 3.6, 0xff6e38, 8.2, 14);
+addCityLight(9.5, 4.8, 3.6, 0xff8b3d, 7.0, 12);
+// Mid-cliff stilt houses & staircases glow
+addCityLight(-9.5, 8.2, -3.5, 0xff9a44, 6.2, 14);
+addCityLight(-1.5, 8.6, -2.5, 0xffa64d, 6.8, 14);
+addCityLight(4.2, 8.2, -2.8, 0xffb866, 7.8, 13); // Through-building monorail station glow!
+addCityLight(10.5, 7.5, -5.0, 0xff8f3d, 5.5, 12);
+// Upper peak pavilion warm crown
+addCityLight(-2.5, 15.2, -11.8, 0xffaa48, 8.5, 16);
+addCityLight(5.2, 13.5, -10.2, 0xff9040, 5.8, 14);
+
+// Sky Dome Shader
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    uTopColor: { value: new THREE.Color(0x060912) },
+    uHorizonColor: { value: new THREE.Color(0x162236) },
+    uGlowColor: { value: new THREE.Color(0x2d1f22) }
+  },
+  vertexShader: `
+    varying vec3 vDir;
+    void main() {
+      vDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 uTopColor;
+    uniform vec3 uHorizonColor;
+    uniform vec3 uGlowColor;
+    varying vec3 vDir;
+    void main() {
+      float h = clamp(vDir.y, 0.0, 1.0);
+      vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.58));
+      float cityGlow = exp(-abs(vDir.y) * 6.0) * 0.25;
+      col += uGlowColor * cityGlow;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(120, 28, 18), skyMat);
+scene.add(skyDome);
+
+// Stars & Moon (visible primarily in Clear weather)
+const starCount = 650;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const theta = rand() * Math.PI * 2;
+  const phi = Math.acos(0.18 + rand() * 0.82);
+  const r = 92 + rand() * 14;
+  starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+  starPos[i * 3 + 1] = r * Math.cos(phi);
+  starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({
+  color: 0xeaf4ff,
+  size: 0.72,
+  map: snowFlakeTex,
+  transparent: true,
+  opacity: 0.0,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+const starField = new THREE.Points(starGeo, starMat);
+scene.add(starField);
+
+const moonGroup = new THREE.Group();
+moonGroup.position.set(-40, 44, -55);
+const moonCore = new THREE.Mesh(
+  new THREE.SphereGeometry(3.2, 24, 24),
+  new THREE.MeshBasicMaterial({ color: 0xfff5dc, transparent: true, opacity: 0.0 })
+);
+const moonHalo = new THREE.Sprite(
+  new THREE.SpriteMaterial({
+    map: softGlowTex,
+    color: 0xcfe2ff,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  })
+);
+moonHalo.scale.set(22, 22, 1);
+moonGroup.add(moonCore, moonHalo);
+scene.add(moonGroup);
+
+/* ============================================================================
+   6. DIORAMA TABLETOP BASE, PLINTH & MOUNTAIN TERRAIN
+============================================================================ */
+const HALF_W = 18; // X in [-18, 18] -> width 36
+const HALF_D = 16; // Z in [-16, 16] -> depth 32
+const RIVER_Y = 0.65;
+
+const dioramaGroup = new THREE.Group();
+scene.add(dioramaGroup);
+
+// Studio Tabletop surface beneath the diorama
+const tableMat = new THREE.MeshStandardMaterial({
+  color: 0x0b0e14,
+  roughness: 0.78,
+  metalness: 0.12
+});
+const tableMesh = new THREE.Mesh(new THREE.CylinderGeometry(72, 72, 0.4, 64), tableMat);
+tableMesh.position.y = -2.42;
+tableMesh.receiveShadow = true;
+scene.add(tableMesh);
+
+// Subtle warm halo ring on studio table around plinth
+const tableGlowMat = new THREE.MeshBasicMaterial({
+  map: softGlowTex,
+  color: 0x3b281c,
+  transparent: true,
+  opacity: 0.32,
+  depthWrite: false
+});
+const tableGlow = new THREE.Mesh(new THREE.PlaneGeometry(58, 52), tableGlowMat);
+tableGlow.rotation.x = -Math.PI / 2;
+tableGlow.position.y = -2.205;
+scene.add(tableGlow);
+
+// Crafted Dark Walnut Tabletop Plinth Base
+const woodMat = new THREE.MeshStandardMaterial({
+  map: woodTex,
+  color: 0x8a644a,
+  roughness: 0.44,
+  metalness: 0.08
+});
+const darkTrimMat = new THREE.MeshStandardMaterial({
+  color: 0x1a100b,
+  roughness: 0.4,
+  metalness: 0.18
+});
+
+const plinthLower = new THREE.Mesh(new THREE.BoxGeometry(HALF_W * 2 + 2.8, 0.9, HALF_D * 2 + 2.8), woodMat);
+plinthLower.position.y = -1.75;
+plinthLower.castShadow = true;
+plinthLower.receiveShadow = true;
+dioramaGroup.add(plinthLower);
+
+const plinthUpper = new THREE.Mesh(new THREE.BoxGeometry(HALF_W * 2 + 1.4, 1.32, HALF_D * 2 + 1.4), woodMat);
+plinthUpper.position.y = -0.66;
+plinthUpper.castShadow = true;
+plinthUpper.receiveShadow = true;
+dioramaGroup.add(plinthUpper);
+
+// Subtle brass inlay strip around upper plinth perimeter
+const brassMat = new THREE.MeshStandardMaterial({
+  color: 0xc7a05a,
+  roughness: 0.3,
+  metalness: 0.85
+});
+const rimTop = new THREE.Mesh(new THREE.BoxGeometry(HALF_W * 2 + 1.56, 0.08, HALF_D * 2 + 1.56), brassMat);
+rimTop.position.y = -1.28;
+dioramaGroup.add(rimTop);
+
+// Engraved Brass Nameplate on Front Bevel (+Z)
+const plaqueBack = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.45, 0.24), darkTrimMat);
+plaqueBack.position.set(0, -1.12, HALF_D + 1.25);
+plaqueBack.rotation.x = -0.22;
+dioramaGroup.add(plaqueBack);
+
+const plaqueFace = new THREE.Mesh(
+  new THREE.PlaneGeometry(7.2, 1.22),
+  new THREE.MeshStandardMaterial({
+    map: plaqueTex,
+    roughness: 0.28,
+    metalness: 0.78
+  })
+);
+plaqueFace.position.set(0, -1.11, HALF_D + 1.38);
+plaqueFace.rotation.x = -0.22;
+dioramaGroup.add(plaqueFace);
+
+// Analytical Mountain Terrain Elevation Function
+// Guaranteed flat zones for River, Wharf, Lantern Street, and stepped cliff tiers!
+function getTerrainHeight(x, z) {
+  // River bed in front (+Z > 7.4)
+  if (z > 7.4) {
+    const t = smoothstep(7.4, 9.6, z);
+    return lerp(0.55, 0.05, t);
+  }
+  // Riverside embankment promenade (Z in [5.5, 7.4])
+  if (z > 5.4) {
+    const t = smoothstep(5.4, 7.4, z);
+    return lerp(2.45, 1.45, t);
+  }
+  // Flat Lantern Street terrace (Z in [1.9, 5.4], X in [-15, 15])
+  if (z >= 1.9 && z <= 5.4) {
+    const edgeRise = smoothstep(13.5, 17.8, Math.abs(x)) * 1.4;
+    return 2.55 + edgeRise;
+  }
+
+  // Rising terraced mountainside north of Lantern Street (Z < 1.9 down to -16)
+  const d = 1.9 - z; // 0 .. 17.9
+  // Organic multi-tier cliff rise
+  let h = 2.6 + d * 0.62;
+  // Subtle dramatic stepped ledges for cascading stilt houses
+  h += Math.sin(d * 0.95) * 0.34;
+  // Higher central-west mountain peak (望雾峰) and east ridge
+  const peakWest = Math.exp(-((x + 3.2) * (x + 3.2) / 52 + (z + 12.2) * (z + 12.2) / 26)) * 3.4;
+  const peakEast = Math.exp(-((x - 9.2) * (x - 9.2) / 48 + (z + 11.4) * (z + 11.4) / 30)) * 2.2;
+  const ridgeSides = Math.exp(-((Math.abs(x) - 14.5) * (Math.abs(x) - 14.5)) / 24) * smoothstep(2.0, -8.0, z) * 1.6;
+  // Gentle valley carve along central staircase corridor (X around -0.5, Z in [-6, 1.9])
+  const centralValley = Math.exp(-((x + 0.3) * (x + 0.3)) / 10) * smoothstep(-7.5, 0.5, z) * -0.75;
+  // Flat pad for the Through-Building Monorail Station around (X = 4.2, Z = -2.8)
+  const stationDist = Math.hypot((x - 4.2) * 0.85, (z + 2.8) * 0.95);
+  const stationPadMask = 1.0 - smoothstep(2.4, 4.6, stationDist);
+
+  h = h + peakWest + peakEast + ridgeSides + centralValley;
+  h += Math.sin(x * 0.42 + z * 0.31) * 0.25 + Math.cos(x * 0.24 - z * 0.47) * 0.22;
+  h = lerp(h, 4.8, stationPadMask);
+
+  return Math.max(0.15, h);
+}
+
+// Track snow-reactive materials so weather transitions coat rooftops, cliffs & ledges smoothly!
+const snowMaterials = [];
+const snowCapMeshes = [];
+const wetReactiveMaterials = [];
+
+// Build Sculpted Mountain Terrain Mesh + Cutaway Diorama Geological Walls
+function buildTerrain() {
+  const segX = 112;
+  const segZ = 96;
+  const geo = new THREE.PlaneGeometry(HALF_W * 2, HALF_D * 2, segX, segZ);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const cRock = new THREE.Color(0x283038);
+  const cMoss = new THREE.Color(0x1f3026);
+  const cWet = new THREE.Color(0x181f28);
+  const cTmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const y = getTerrainHeight(x, z);
+    pos.setY(i, y);
+
+    if (z > 6.8) {
+      cTmp.copy(cWet);
+    } else {
+      const m = clamp(0.25 + Math.sin(x * 0.6) * Math.cos(z * 0.5) * 0.35 + smoothstep(4, 12, y) * 0.35, 0, 1);
+      cTmp.copy(cRock).lerp(cMoss, m * 0.55);
+    }
+    colors[i * 3] = cTmp.r;
+    colors[i * 3 + 1] = cTmp.g;
+    colors[i * 3 + 2] = cTmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const terrainMat = new THREE.MeshStandardMaterial({
+    map: rockTex,
+    vertexColors: true,
+    roughness: 0.42,
+    metalness: 0.08
+  });
+  wetReactiveMaterials.push({ mat: terrainMat, rainRough: 0.34, clearRough: 0.86, snowRough: 0.72 });
+
+  const terrainMesh = new THREE.Mesh(geo, terrainMat);
+  terrainMesh.receiveShadow = true;
+  terrainMesh.castShadow = true;
+  dioramaGroup.add(terrainMesh);
+
+  // Subtle upward-facing snow blanket clone of mountain terrain (hidden unless snow > 0)
+  const snowTerrainGeo = geo.clone();
+  const sPos = snowTerrainGeo.attributes.position;
+  const sNorm = snowTerrainGeo.attributes.normal;
+  const sAlpha = new Float32Array(sPos.count);
+  for (let i = 0; i < sPos.count; i++) {
+    const ny = sNorm.getY(i);
+    const y = sPos.getY(i);
+    const z = sPos.getZ(i);
+    sPos.setY(i, y + 0.045);
+    sAlpha[i] = (z > 6.9 || y < 0.85) ? 0.0 : smoothstep(0.55, 0.88, ny);
+  }
+  snowTerrainGeo.setAttribute('aSnow', new THREE.BufferAttribute(sAlpha, 1));
+  const snowTerrainMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uOpacity: { value: 0.0 }
+    },
+    vertexShader: `
+      attribute float aSnow;
+      varying float vSnow;
+      varying vec3 vNormalW;
+      void main() {
+        vSnow = aSnow;
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      varying float vSnow;
+      varying vec3 vNormalW;
+      void main() {
+        float a = vSnow * uOpacity * 0.86;
+        if (a < 0.02) discard;
+        // Soft moonlit winter snow shading (kept safely below bloom threshold so snow looks plush, not neon!)
+        float ndl = clamp(dot(vNormalW, normalize(vec3(-0.45, 0.82, 0.35))), 0.0, 1.0);
+        vec3 snowCol = mix(vec3(0.24, 0.31, 0.42), vec3(0.48, 0.55, 0.65), ndl);
+        gl_FragColor = vec4(snowCol, a);
+      }
+    `
+  });
+  const snowTerrainMesh = new THREE.Mesh(snowTerrainGeo, snowTerrainMat);
+  dioramaGroup.add(snowTerrainMesh);
+  snowMaterials.push(snowTerrainMat);
+
+  // Build Cutaway Geological Cross-Section Walls around the 4 outer edges of the diorama
+  const cutawayMat = new THREE.MeshStandardMaterial({
+    color: 0x1b1e25,
+    map: rockTex,
+    roughness: 0.88,
+    metalness: 0.04,
+    side: THREE.DoubleSide
+  });
+
+  function buildCutawayEdge(isXEdge, fixedVal, start, end, steps) {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const v = lerp(start, end, t);
+      const x = isXEdge ? fixedVal : v;
+      const z = isXEdge ? v : fixedVal;
+      const topY = getTerrainHeight(x, z);
+      positions.push(x, 0.0, z);
+      positions.push(x, topY, z);
+      uvs.push(t * 4, 0, t * 4, topY * 0.25);
+    }
+    for (let i = 0; i < steps; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, cutawayMat);
+    m.receiveShadow = true;
+    dioramaGroup.add(m);
+  }
+
+  buildCutawayEdge(false, -HALF_D, -HALF_W, HALF_W, 80); // Back cliff cutaway
+  buildCutawayEdge(true, -HALF_W, -HALF_D, HALF_D, 72);  // Left cutaway
+  buildCutawayEdge(true, HALF_W, -HALF_D, HALF_D, 72);   // Right cutaway
+  buildCutawayEdge(false, HALF_D, -HALF_W, HALF_W, 80);  // Front riverbed base
+}
+buildTerrain();
+
+/* ============================================================================
+   7. RIVER, RESIN CUTAWAY WATER BOX, WHARF & SAMPAN BOATS
+============================================================================ */
+const riverReflector = new WetReflector(new THREE.PlaneGeometry(HALF_W * 2 - 0.04, 8.9), {
+  textureWidth: 512,
+  textureHeight: 512,
+  isWater: true,
+  color: 0x07151f,
+  reflectStrength: 0.92
+});
+riverReflector.rotation.x = -Math.PI / 2;
+riverReflector.position.set(0, RIVER_Y, 11.55);
+dioramaGroup.add(riverReflector);
+
+// Translucent deep jade-teal diorama resin cutaway edges for the river cross-section!
+const resinMat = new THREE.MeshPhysicalMaterial({
+  color: 0x0b2a38,
+  roughness: 0.12,
+  metalness: 0.05,
+  transmission: 0.42,
+  transparent: true,
+  opacity: 0.82
+});
+const resinFront = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, RIVER_Y), resinMat);
+resinFront.position.set(0, RIVER_Y * 0.5, HALF_D + 0.01);
+dioramaGroup.add(resinFront);
+
+const resinLeft = new THREE.Mesh(new THREE.PlaneGeometry(8.9, RIVER_Y), resinMat);
+resinLeft.rotation.y = -Math.PI / 2;
+resinLeft.position.set(-HALF_W - 0.01, RIVER_Y * 0.5, 11.55);
+dioramaGroup.add(resinLeft);
+
+const resinRight = new THREE.Mesh(new THREE.PlaneGeometry(8.9, RIVER_Y), resinMat);
+resinRight.rotation.y = Math.PI / 2;
+resinRight.position.set(HALF_W + 0.01, RIVER_Y * 0.5, 11.55);
+dioramaGroup.add(resinRight);
+
+// Stone Riverside Embankment Wall & Pier Promenade
+const masonryMat = new THREE.MeshStandardMaterial({
+  map: masonryTex,
+  roughness: 0.45,
+  metalness: 0.06
+});
+wetReactiveMaterials.push({ mat: masonryMat, rainRough: 0.32, clearRough: 0.82, snowRough: 0.7 });
+
+const wharfWall = new THREE.Mesh(new THREE.BoxGeometry(34.5, 1.35, 1.4), masonryMat);
+wharfWall.position.set(0, 0.95, 7.2);
+wharfWall.receiveShadow = true;
+wharfWall.castShadow = true;
+dioramaGroup.add(wharfWall);
+
+// Riverside Wooden Pier Jetty protruding into river
+const timberDarkMat = new THREE.MeshStandardMaterial({ color: 0x241610, roughness: 0.55, metalness: 0.05 });
+const timberMidMat = new THREE.MeshStandardMaterial({ color: 0x3b2519, roughness: 0.52, metalness: 0.05 });
+wetReactiveMaterials.push({ mat: timberDarkMat, rainRough: 0.34, clearRough: 0.78, snowRough: 0.68 });
+wetReactiveMaterials.push({ mat: timberMidMat, rainRough: 0.36, clearRough: 0.75, snowRough: 0.65 });
+
+const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 2.8), timberMidMat);
+pierDeck.position.set(1.2, 1.25, 9.1);
+pierDeck.castShadow = true;
+pierDeck.receiveShadow = true;
+dioramaGroup.add(pierDeck);
+for (const px of [-0.8, 1.2, 3.2]) {
+  for (const pz of [8.1, 10.2]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.4, 8), timberDarkMat);
+    post.position.set(px, 0.65, pz);
+    dioramaGroup.add(post);
+  }
+}
+
+// Bobbing Wooden Lantern Sampan Boats on the River
+const riverBoats = [];
+function createSampanBoat(x, z, rotY) {
+  const g = new THREE.Group();
+  const hullGeo = new THREE.CylinderGeometry(0.32, 0.22, 2.4, 8);
+  hullGeo.rotateZ(Math.PI / 2);
+  hullGeo.scale(1, 0.55, 1.15);
+  const hull = new THREE.Mesh(hullGeo, timberDarkMat);
+  hull.position.y = 0.08;
+  g.add(hull);
+
+  // Curved bamboo canopy (乌篷)
+  const canopyGeo = new THREE.CylinderGeometry(0.34, 0.34, 1.15, 10, 1, true, 0, Math.PI);
+  canopyGeo.rotateZ(Math.PI / 2);
+  canopyGeo.rotateX(-Math.PI / 2);
+  const canopy = new THREE.Mesh(
+    canopyGeo,
+    new THREE.MeshStandardMaterial({ color: 0x22201d, roughness: 0.75, side: THREE.DoubleSide })
+  );
+  canopy.position.set(-0.1, 0.18, 0);
+  g.add(canopy);
+
+  // Warm bow lantern
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.58, 6), timberMidMat);
+  pole.position.set(0.95, 0.36, 0);
+  pole.rotation.z = -0.25;
+  g.add(pole);
+
+  const lBulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 10, 10),
+    new THREE.MeshStandardMaterial({ color: 0xffaa44, emissive: 0xff7722, emissiveIntensity: 3.4 })
+  );
+  lBulb.position.set(1.06, 0.58, 0);
+  g.add(lBulb);
+
+  const glow = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: softGlowTex, color: 0xff8c38, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  glow.scale.set(0.95, 0.95, 1);
+  glow.position.copy(lBulb.position);
+  g.add(glow);
+
+  g.position.set(x, RIVER_Y + 0.02, z);
+  g.rotation.y = rotY;
+  dioramaGroup.add(g);
+  riverBoats.push({ group: g, baseY: RIVER_Y + 0.02, baseRotY: rotY, phase: rand() * Math.PI * 2 });
+}
+createSampanBoat(5.6, 11.4, -0.28);
+createSampanBoat(-9.2, 12.2, 0.35);
+
+/* ============================================================================
+   8. THROUGH-BUILDING MONORAIL SYSTEM (穿楼单轨列车)
+============================================================================ */
+// Carefully engineered closed elevated spline hugging the mountain cliff and piercing dead-center through 「雾川站」 at (4.2, 7.55, -2.8)
+// Leaves the riverside stilt-houses, Lantern Street & river reflections completely unobstructed from the front!
+const monorailPoints = [
+  new THREE.Vector3(10.8, 7.55, -2.8),   // East straight approach into building
+  new THREE.Vector3(4.2, 7.55, -2.8),    // DEAD CENTER INSIDE THROUGH-BUILDING PORTAL
+  new THREE.Vector3(-2.4, 7.55, -2.8),   // West exit straight out of building
+  new THREE.Vector3(-10.5, 7.4, -1.8),   // Sweeping along mid-west stilt-house cliff
+  new THREE.Vector3(-15.8, 7.1, 1.4),    // Dramatic outer west cliff curve
+  new THREE.Vector3(-16.6, 8.2, -7.8),   // Sweeping around western mountain flank
+  new THREE.Vector3(-11.2, 10.6, -15.4), // Climbing behind the northern cliff ridge
+  new THREE.Vector3(2.5, 11.4, -15.8),   // High misty back-ridge viaduct
+  new THREE.Vector3(14.8, 9.6, -13.2),   // East upper mountain curve
+  new THREE.Vector3(16.2, 7.9, -4.6)     // Turning straight back into East portal approach
+];
+const monorailCurve = new THREE.CatmullRomCurve3(monorailPoints, true, 'catmullrom', 0.44);
+
+// Helper to keep stilt houses from colliding with the monorail viaduct
+const sampledTrackPts = monorailCurve.getSpacedPoints(180);
+function isNearTrack(x, z, minDist = 2.05) {
+  for (let i = 0; i < sampledTrackPts.length; i++) {
+    const p = sampledTrackPts[i];
+    const dx = x - p.x;
+    const dz = z - p.z;
+    if (dx * dx + dz * dz < minDist * minDist) return true;
+  }
+  return false;
+}
+
+// Concrete Straddle-Beam Monorail Guideway (extruded along spline)
+const beamMat = new THREE.MeshStandardMaterial({
+  color: 0x3b424d,
+  roughness: 0.55,
+  metalness: 0.14
+});
+wetReactiveMaterials.push({ mat: beamMat, rainRough: 0.35, clearRough: 0.78, snowRough: 0.68 });
+
+function buildMonorailGuideway() {
+  const segs = 220;
+  const frames = monorailCurve.computeFrenetFrames(segs, true);
+  // Rectangular straddle beam cross section (width 0.52, height 0.68)
+  const hw = 0.28;
+  const hh = 0.34;
+  const profile = [
+    [-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]
+  ];
+  const positions = [];
+  const indices = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const u = (i % segs) / segs;
+    const pt = monorailCurve.getPointAt(u);
+    const tangent = monorailCurve.getTangentAt(u).normalize();
+    const up = new THREE.Vector3(0, 1, 0);
+    const right = new THREE.Vector3().crossVectors(tangent, up).normalize();
+    const realUp = new THREE.Vector3().crossVectors(right, tangent).normalize();
+
+    for (let j = 0; j < 4; j++) {
+      const [px, py] = profile[j];
+      const vx = pt.x + right.x * px + realUp.x * py;
+      const vy = pt.y + right.y * px + realUp.y * py;
+      const vz = pt.z + right.z * px + realUp.z * py;
+      positions.push(vx, vy, vz);
+    }
+  }
+  for (let i = 0; i < segs; i++) {
+    const base = i * 4;
+    const next = (i + 1) * 4;
+    for (let j = 0; j < 4; j++) {
+      const jn = (j + 1) % 4;
+      indices.push(base + j, next + j, base + jn);
+      indices.push(base + jn, next + j, next + jn);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  const beamMesh = new THREE.Mesh(g, beamMat);
+  beamMesh.castShadow = true;
+  beamMesh.receiveShadow = true;
+  dioramaGroup.add(beamMesh);
+
+  // Warm subtle amber edge safety strip along the underside of the viaduct
+  const stripPts = monorailCurve.getSpacedPoints(180).map(p => new THREE.Vector3(p.x, p.y - 0.36, p.z));
+  const stripCurve = new THREE.CatmullRomCurve3(stripPts, true);
+  const stripMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(stripCurve, 180, 0.045, 6, true),
+    new THREE.MeshBasicMaterial({ color: 0xffa64d })
+  );
+  dioramaGroup.add(stripMesh);
+
+  // Slender Concrete Viaduct Piers extending accurately down to terrain/riverbed
+  const pierCount = 16;
+  for (let i = 0; i < pierCount; i++) {
+    const u = i / pierCount;
+    const p = monorailCurve.getPointAt(u);
+    // Skip piers inside the through-building station itself (X in [1.1, 7.3], Z around -2.8)
+    if (p.x > 0.8 && p.x < 7.6 && Math.abs(p.z + 2.8) < 2.6) continue;
+    // Skip piers right in middle of lantern street open corridor
+    if (p.z > 1.8 && p.z < 5.4 && Math.abs(p.x) < 12.2) continue;
+
+    const groundY = Math.min(getTerrainHeight(p.x, p.z), RIVER_Y);
+    const pierH = p.y - 0.34 - Math.max(0.0, groundY - 0.2);
+    if (pierH <= 0.3) continue;
+
+    const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, pierH, 10), beamMat);
+    pier.position.set(p.x, p.y - 0.34 - pierH / 2, p.z);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    dioramaGroup.add(pier);
+
+    // T-cap support head
+    const tCap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.28, 0.95), beamMat);
+    tCap.position.set(p.x, p.y - 0.42, p.z);
+    dioramaGroup.add(tCap);
+  }
+}
+buildMonorailGuideway();
+
+// Iconic Through-Building Monorail Station ("雾川站 · 1号线")
+function buildThroughStationBuilding() {
+  const g = new THREE.Group();
+  g.position.set(4.2, 4.8, -2.8);
+
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: 0x3b424d,
+    roughness: 0.62,
+    metalness: 0.1
+  });
+  const aptMat = new THREE.MeshStandardMaterial({
+    map: aptTex.map,
+    emissiveMap: aptTex.emissiveMap,
+    emissive: new THREE.Color(0xffbe6b),
+    emissiveIntensity: 1.45,
+    roughness: 0.55
+  });
+  const stationWallMat = new THREE.MeshStandardMaterial({
+    color: 0x262d38,
+    roughness: 0.55
+  });
+
+  // 1. Solid Lower Podium (Base Y=0..2.1 -> World Y=4.8..6.9)
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.2, 4.8), masonryMat);
+  podium.position.set(0, 1.0, 0);
+  podium.castShadow = true;
+  podium.receiveShadow = true;
+  g.add(podium);
+
+  // Warm ground-floor transit shopfront glow on front (+Z) side of podium
+  const shopWindow = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 1.05),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd28a,
+      emissive: 0xff9b42,
+      emissiveIntensity: 1.6
+    })
+  );
+  shopWindow.position.set(0, 1.15, 2.42);
+  g.add(shopWindow);
+
+  // 2. Open Hollow Monorail Portal Level (Local Y=2.1..4.5 -> World Y=6.9..9.3)
+  // Front (+Z) and Back (-Z) structural shear walls framing a completely open X-axis tunnel!
+  const frontWall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.45, 0.95), stationWallMat);
+  frontWall.position.set(0, 3.32, 1.92);
+  frontWall.castShadow = true;
+  g.add(frontWall);
+
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.45, 0.95), stationWallMat);
+  backWall.position.set(0, 3.32, -1.92);
+  backWall.castShadow = true;
+  g.add(backWall);
+
+  // Interior glowing passenger platforms on both sides of the track inside the tunnel
+  const platformMat = new THREE.MeshStandardMaterial({ color: 0x4b5360, roughness: 0.45 });
+  const yellowStripMat = new THREE.MeshBasicMaterial({ color: 0xffc83b });
+  for (const side of [-1, 1]) {
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.36, 0.72), platformMat);
+    plat.position.set(0, 2.28, side * 1.18);
+    g.add(plat);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(5.45, 0.05, 0.08), yellowStripMat);
+    strip.position.set(0, 2.47, side * 0.86);
+    g.add(strip);
+  }
+
+  // Glowing overhead LED ceiling strips inside the hollow tunnel so you clearly see the lit interior!
+  const tunnelLightMat = new THREE.MeshBasicMaterial({ color: 0xfff0d4 });
+  for (const lz of [-0.75, 0.75]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.08, 0.16), tunnelLightMat);
+    strip.position.set(0, 4.44, lz);
+    g.add(strip);
+  }
+
+  // Portal arch glowing rim at West (-X) and East (+X) openings
+  const portalGlowMat = new THREE.MeshBasicMaterial({ color: 0xffb866 });
+  for (const sx of [-2.81, 2.81]) {
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 3.0), portalGlowMat);
+    topBar.position.set(sx, 4.48, 0);
+    g.add(topBar);
+    for (const sz of [-1.45, 1.45]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.45, 0.16), concreteMat);
+      col.position.set(sx, 3.32, sz);
+      g.add(col);
+    }
+  }
+
+  // Illuminated Station Signboard above West portal & Front facade ("雾川站 · 1号线")
+  const stationSignTex = createSignTexture('雾川站 · 1号线', '#14263d', '#fff0cf', '#58b8e8', true);
+  const stationSignMat = new THREE.MeshStandardMaterial({
+    map: stationSignTex,
+    emissiveMap: stationSignTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 1.35,
+    roughness: 0.3
+  });
+  const westSign = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.68, 2.6), stationSignMat);
+  westSign.position.set(-2.88, 4.92, 0);
+  g.add(westSign);
+
+  const frontSign = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.72, 0.14), stationSignMat);
+  frontSign.position.set(0, 4.92, 2.48);
+  g.add(frontSign);
+
+  // 3. Upper 4-Story Residential Apartment Tower directly above the Monorail Tunnel! (Local Y=4.55..8.95)
+  const upperTower = new THREE.Mesh(new THREE.BoxGeometry(5.65, 4.4, 4.85), aptMat);
+  upperTower.position.set(0, 6.75, 0);
+  upperTower.castShadow = true;
+  upperTower.receiveShadow = true;
+  g.add(upperTower);
+
+  // Cantilevered balcony slabs + pitched dark-tile mountain roof crown on top
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(6.05, 0.24, 5.25), concreteMat);
+  cornice.position.set(0, 8.95, 0);
+  g.add(cornice);
+
+  // Crown traditional roof pavilion on top of the transit building (blending mountain city character)
+  const crownRoof = createCurvedRoofMesh(6.2, 5.4, 1.15);
+  crownRoof.position.set(0, 9.1, 0);
+  g.add(crownRoof);
+
+  // Snow cap on station crown
+  const snowCrown = createRoofSnowCap(6.15, 5.35, 1.16);
+  snowCrown.position.set(0, 9.15, 0);
+  g.add(snowCrown);
+
+  dioramaGroup.add(g);
+}
+
+// Helper for Authentic Upturned Curved Tile Roofs (飞檐翘角)
+const roofMat = new THREE.MeshStandardMaterial({
+  map: roofTileTex,
+  color: 0x2a3340,
+  roughness: 0.38,
+  metalness: 0.12,
+  side: THREE.DoubleSide
+});
+wetReactiveMaterials.push({ mat: roofMat, rainRough: 0.26, clearRough: 0.76, snowRough: 0.7 });
+
+const snowCapMat = new THREE.MeshStandardMaterial({
+  color: 0xe6f0fa,
+  roughness: 0.65,
+  metalness: 0.04,
+  transparent: true,
+  opacity: 0.0
+});
+snowCapMeshes.push(snowCapMat);
+
+function buildCurvedRoofGeometry(width, depth, height) {
+  const segX = 12;
+  const segZ = 10;
+  const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const nx = clamp(Math.abs(x) / (width * 0.5), 0, 1);
+    const nz = clamp(Math.abs(z) / (depth * 0.5), 0, 1);
+    // Concave traditional hip-gable slope
+    const slope = Math.pow(Math.max(0, 1 - nz), 1.45) * height * (1 - Math.pow(nx, 3.2) * 0.35);
+    // Upturned corners (飞檐翘角)
+    const cornerFlare = Math.pow(nx * nz, 2.2) * height * 0.42;
+    pos.setY(i, slope + cornerFlare);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createCurvedRoofMesh(width, depth, height) {
+  const g = new THREE.Group();
+  const mesh = new THREE.Mesh(buildCurvedRoofGeometry(width, depth, height), roofMat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  g.add(mesh);
+  // Roof ridge beam (正脊)
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(width * 0.72, 0.1, 0.14), timberDarkMat);
+  ridge.position.y = height + 0.02;
+  g.add(ridge);
+  return g;
+}
+
+function createRoofSnowCap(width, depth, height) {
+  const mesh = new THREE.Mesh(buildCurvedRoofGeometry(width * 0.99, depth * 0.99, height), snowCapMat);
+  mesh.position.y = 0.055;
+  return mesh;
+}
+
+buildThroughStationBuilding();
+
+// Articulated 4-Car Sleek Glowing Monorail Train
+const trainCars = [];
+const trainCouplers = [];
+const TRAIN_CAR_COUNT = 4;
+const TRAIN_CAR_SPACING = 0.0245; // spline u offset per car
+
+function buildMonorailTrain() {
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xdce4ee,
+    roughness: 0.25,
+    metalness: 0.45
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: 0xe65233,
+    emissive: 0xd43d22,
+    emissiveIntensity: 0.7,
+    roughness: 0.3
+  });
+  const winMat = new THREE.MeshStandardMaterial({
+    color: 0xffeec2,
+    emissive: 0xffba5c,
+    emissiveIntensity: 2.35,
+    roughness: 0.15
+  });
+  const darkUnderMat = new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.6 });
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff8e0 });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2e2e });
+
+  for (let i = 0; i < TRAIN_CAR_COUNT; i++) {
+    const car = new THREE.Group();
+    const len = 1.95;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.78, len), bodyMat);
+    body.position.y = 0.56;
+    body.castShadow = true;
+    car.add(body);
+
+    // Straddle skirt hugging the guideway beam
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.32, len * 0.94), darkUnderMat);
+    skirt.position.y = 0.14;
+    car.add(skirt);
+
+    // Red-orange livery stripe along both sides
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.79, 0.12, len * 0.99), stripeMat);
+    stripe.position.y = 0.38;
+    car.add(stripe);
+
+    // Glowing passenger window strip on both sides
+    for (let w = -2; w <= 2; w++) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.79, 0.26, 0.28), winMat);
+      win.position.set(0, 0.64, w * 0.36);
+      car.add(win);
+    }
+
+    // Roof HVAC pod
+    const roofPod = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, len * 0.6), darkUnderMat);
+    roofPod.position.y = 0.98;
+    car.add(roofPod);
+
+    // Aerodynamic front nose / rear tail lights
+    if (i === 0) {
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.68, 0.35), bodyMat);
+      nose.position.set(0, 0.52, len * 0.5 + 0.12);
+      car.add(nose);
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.28, 0.08), winMat);
+      windshield.position.set(0, 0.64, len * 0.5 + 0.28);
+      car.add(windshield);
+
+      for (const hx of [-0.22, 0.22]) {
+        const hl = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), headMat);
+        hl.position.set(hx, 0.38, len * 0.5 + 0.3);
+        car.add(hl);
+      }
+      // Subtle headlight beam cone
+      const beam = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 2.2, 14, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xffe8b0,
+          transparent: true,
+          opacity: 0.08,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      beam.rotation.x = -Math.PI / 2;
+      beam.position.set(0, 0.38, len * 0.5 + 1.35);
+      car.add(beam);
+    }
+
+    if (i === TRAIN_CAR_COUNT - 1) {
+      for (const tx of [-0.22, 0.22]) {
+        const tl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), tailMat);
+        tl.position.set(tx, 0.42, -len * 0.5 - 0.02);
+        car.add(tl);
+      }
+    }
+
+    dioramaGroup.add(car);
+    trainCars.push(car);
+
+    if (i < TRAIN_CAR_COUNT - 1) {
+      const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.38), darkUnderMat);
+      dioramaGroup.add(coupler);
+      trainCouplers.push(coupler);
+    }
+  }
+}
+buildMonorailTrain();
+
+// Warm point light riding along with the front of the monorail train!
+const trainLight = new THREE.PointLight(0xffcb78, 5.2, 9.5, 1.6);
+scene.add(trainLight);
+
+/* ============================================================================
+   9. HANGING LANTERN STREET (挂满灯笼的街) + WET MIRROR FLOOR
+============================================================================ */
+// Real-time planar wet reflective floor for the entire Lantern Street!
+const wetStreetReflector = new WetReflector(new THREE.PlaneGeometry(27.2, 3.45), {
+  textureWidth: 512,
+  textureHeight: 256,
+  isWater: false,
+  baseMap: stoneTex,
+  puddleMap: puddleMaskTex,
+  reflectStrength: 0.88
+});
+wetStreetReflector.rotation.x = -Math.PI / 2;
+wetStreetReflector.position.set(0, 2.61, 3.65);
+dioramaGroup.add(wetStreetReflector);
+
+// Stone curb edges flanking the lantern street
+const curbGeo = new THREE.BoxGeometry(27.2, 0.16, 0.24);
+const curbN = new THREE.Mesh(curbGeo, masonryMat);
+curbN.position.set(0, 2.66, 1.95);
+const curbS = new THREE.Mesh(curbGeo, masonryMat);
+curbS.position.set(0, 2.66, 5.38);
+dioramaGroup.add(curbN, curbS);
+
+// Reusable glowing lantern assembly (tracked for gentle wind sway!)
+const swayingLanterns = [];
+const lanternRedMat = new THREE.MeshStandardMaterial({
+  color: 0xff3b22,
+  emissive: 0xff2f14,
+  emissiveIntensity: 2.8,
+  roughness: 0.35
+});
+const lanternAmberMat = new THREE.MeshStandardMaterial({
+  color: 0xff9f32,
+  emissive: 0xff7c18,
+  emissiveIntensity: 2.5,
+  roughness: 0.35
+});
+const lanternCapMat = new THREE.MeshStandardMaterial({ color: 0x19120e, roughness: 0.6 });
+const lanternTasselMat = new THREE.MeshBasicMaterial({ color: 0xd93626 });
+
+const lanternBodyGeo = new THREE.SphereGeometry(0.19, 10, 8);
+lanternBodyGeo.scale(1.0, 1.24, 1.0);
+const lanternCapGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.05, 8);
+const lanternTasselGeo = new THREE.CylinderGeometry(0.015, 0.028, 0.18, 5);
+const lanternWireGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.22, 4);
+
+function createLantern(x, y, z, scale = 1.0, isAmber = false, addGlow = true) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+
+  const wire = new THREE.Mesh(lanternWireGeo, lanternCapMat);
+  wire.position.y = -0.11;
+  pivot.add(wire);
+
+  const body = new THREE.Mesh(lanternBodyGeo, isAmber ? lanternAmberMat : lanternRedMat);
+  body.position.y = -0.34;
+  body.scale.setScalar(scale);
+  pivot.add(body);
+
+  const topCap = new THREE.Mesh(lanternCapGeo, lanternCapMat);
+  topCap.position.y = -0.34 + 0.22 * scale;
+  topCap.scale.setScalar(scale);
+  pivot.add(topCap);
+
+  const botCap = new THREE.Mesh(lanternCapGeo, lanternCapMat);
+  botCap.position.y = -0.34 - 0.22 * scale;
+  botCap.scale.setScalar(scale);
+  pivot.add(botCap);
+
+  const tassel = new THREE.Mesh(lanternTasselGeo, lanternTasselMat);
+  tassel.position.y = -0.34 - 0.32 * scale;
+  tassel.scale.setScalar(scale);
+  pivot.add(tassel);
+
+  if (addGlow) {
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: softGlowTex,
+        color: isAmber ? 0xff9a38 : 0xff4624,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    sp.scale.set(1.05 * scale, 1.05 * scale, 1);
+    sp.position.y = -0.34;
+    pivot.add(sp);
+  }
+
+  dioramaGroup.add(pivot);
+  swayingLanterns.push({ pivot, phase: rand() * Math.PI * 2, speed: 1.5 + rand() * 0.9, amp: 0.05 + rand() * 0.04 });
+  return pivot;
+}
+
+// Overhead Catenary Cables densely packed with Red & Amber Lanterns across Lantern Street!
+function buildLanternStreetCanopy() {
+  const cableMat = new THREE.MeshBasicMaterial({ color: 0x161210 });
+  const spanCount = 15;
+  for (let i = 0; i < spanCount; i++) {
+    const x = lerp(-12.2, 12.2, i / (spanCount - 1));
+    const hBase = 5.65 + (i % 3) * 0.22;
+    const pStart = new THREE.Vector3(x - 0.35, hBase, 1.92);
+    const pMid = new THREE.Vector3(x + (i % 2 === 0 ? 0.25 : -0.25), hBase - 0.42, 3.65);
+    const pEnd = new THREE.Vector3(x + 0.35, hBase, 5.42);
+    const curve = new THREE.QuadraticBezierCurve3(pStart, pMid, pEnd);
+
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.015, 5, false), cableMat);
+    dioramaGroup.add(cable);
+
+    // 5 lanterns per overhead cable (75 swaying lanterns right down the street!)
+    const lanternsOnSpan = 5;
+    for (let j = 0; j < lanternsOnSpan; j++) {
+      const t = (j + 0.5) / lanternsOnSpan;
+      const pt = curve.getPoint(t);
+      const isAmber = (i + j) % 4 === 1;
+      createLantern(pt.x, pt.y, pt.z, 0.95 + rand() * 0.25, isAmber, j % 2 === 0);
+    }
+  }
+
+  // Calligraphic Glowing Vertical Shop Signs projecting out over Lantern Street
+  const signs = [
+    { x: -10.4, z: 2.32, y: 4.55, text: '雾川茶馆', bg: '#7c1712', fg: '#ffe7b3', bd: '#f0ac56' },
+    { x: -7.2,  z: 4.95, y: 4.45, text: '听雨轩',   bg: '#1c3330', fg: '#ffe5a8', bd: '#87c4ae' },
+    { x: -4.4,  z: 2.34, y: 4.65, text: '川雾酒肆', bg: '#731618', fg: '#ffd994', bd: '#e89548' },
+    { x: -1.6,  z: 4.92, y: 4.5,  text: '临江面馆', bg: '#8a3c12', fg: '#fff1cc', bd: '#f5be67' },
+    { x: 1.5,   z: 2.34, y: 4.68, text: '云阶书肆', bg: '#1b2842', fg: '#ffe8ba', bd: '#8cb3de' },
+    { x: 4.6,   z: 4.92, y: 4.5,  text: '竹溪豆花', bg: '#7c1914', fg: '#ffe4aa', bd: '#eda34e' },
+    { x: 7.6,   z: 2.35, y: 4.58, text: '石梯客栈', bg: '#5a1f16', fg: '#ffe9b8', bd: '#e8a252' },
+    { x: 10.4,  z: 4.94, y: 4.45, text: '山城夜茶', bg: '#21362e', fg: '#ffebb8', bd: '#9bc498' }
+  ];
+
+  signs.forEach((s) => {
+    const tex = createSignTexture(s.text, s.bg, s.fg, s.bd, false);
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 1.45,
+      roughness: 0.35
+    });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.38, 0.08), mat);
+    board.position.set(s.x, s.y, s.z);
+    // Rotate signs slightly toward the street camera axis so they read beautifully down the lane!
+    board.rotation.y = Math.PI * 0.5;
+    dioramaGroup.add(board);
+
+    // Bracket arm attaching sign to shopfront
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.55), timberDarkMat);
+    arm.position.set(s.x, s.y + 0.58, s.z < 3.6 ? s.z - 0.25 : s.z + 0.25);
+    dioramaGroup.add(arm);
+  });
+
+  // Warm Street Food Stalls & Teahouse Awnings along edges of Lantern Street
+  const stallSpots = [-8.6, -3.2, 2.8, 8.4];
+  stallSpots.forEach((sx, idx) => {
+    const sz = idx % 2 === 0 ? 2.22 : 5.08;
+    const stall = new THREE.Group();
+    stall.position.set(sx, 2.62, sz);
+
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.52, 0.52), timberMidMat);
+    counter.position.y = 0.26;
+    stall.add(counter);
+
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.08, 0.72),
+      new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0x8b231a : 0x26413c, roughness: 0.7 })
+    );
+    awning.position.set(0, 1.18, idx % 2 === 0 ? 0.08 : -0.08);
+    awning.rotation.x = idx % 2 === 0 ? 0.18 : -0.18;
+    stall.add(awning);
+
+    // Warm food stall counter glow
+    const warmBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.22, 0.32),
+      new THREE.MeshBasicMaterial({ color: 0xffc978 })
+    );
+    warmBox.position.set(0, 0.62, 0);
+    stall.add(warmBox);
+
+    dioramaGroup.add(stall);
+  });
+}
+buildLanternStreetCanopy();
+
+/* ============================================================================
+   10. WINDING UP-AND-DOWN STONE STAIRCASE ALLEYS (上上下下的台阶巷)
+============================================================================ */
+const stairCorridors = []; // Used to ensure stilt houses frame (not block!) the staircase alleys
+
+const stepMat = new THREE.MeshStandardMaterial({
+  map: stoneTex,
+  color: 0x3b4452,
+  roughness: 0.34,
+  metalness: 0.1
+});
+wetReactiveMaterials.push({ mat: stepMat, rainRough: 0.2, clearRough: 0.8, snowRough: 0.68 });
+
+const railMat = new THREE.MeshStandardMaterial({ color: 0x1d1614, roughness: 0.5, metalness: 0.45 });
+const puddleGlowMat = new THREE.MeshBasicMaterial({
+  map: softGlowTex,
+  color: 0xff8c42,
+  transparent: true,
+  opacity: 0.52,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+const wetPuddleOverlays = [];
+
+function buildStairFlight(p0, p1, width = 1.55, addWalls = true) {
+  const dx = p1.x - p0.x;
+  const dy = p1.y - p0.y;
+  const dz = p1.z - p0.z;
+  const horizLen = Math.hypot(dx, dz);
+  const steps = Math.max(4, Math.round(Math.max(horizLen / 0.34, Math.abs(dy) / 0.2)));
+  const yaw = Math.atan2(dx, dz);
+
+  // Record corridor points for building collision avoidance
+  for (let s = 0; s <= 6; s++) {
+    const t = s / 6;
+    stairCorridors.push({
+      x: lerp(p0.x, p1.x, t),
+      z: lerp(p0.z, p1.z, t),
+      r: width * 0.85
+    });
+  }
+
+  const group = new THREE.Group();
+  const treadDepth = horizLen / steps + 0.08;
+  const stepRise = dy / steps;
+
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) / steps;
+    const sx = lerp(p0.x, p1.x, t);
+    const sy = lerp(p0.y, p1.y, t);
+    const sz = lerp(p0.z, p1.z, t);
+
+    const stepH = Math.abs(stepRise) + 0.55;
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(width, stepH, treadDepth), stepMat);
+    tread.position.set(sx, sy - stepH * 0.5 + 0.08, sz);
+    tread.rotation.y = yaw;
+    tread.receiveShadow = true;
+    tread.castShadow = true;
+    group.add(tread);
+
+    // Subtle thin snow edge on top of each step
+    const snowEdge = new THREE.Mesh(new THREE.BoxGeometry(width * 0.94, 0.035, treadDepth * 0.65), snowCapMat);
+    snowEdge.position.set(sx, sy + 0.1, sz);
+    snowEdge.rotation.y = yaw;
+    group.add(snowEdge);
+  }
+
+  // Side stone stringers + handrails + periodic warm alley wall lamps
+  const dir = new THREE.Vector3(dx, dy, dz);
+  const totalLen = dir.length();
+  const nx = Math.cos(yaw);
+  const nz = -Math.sin(yaw);
+
+  if (addWalls) {
+    for (const side of [-1, 1]) {
+      const mx = (p0.x + p1.x) * 0.5 + nx * side * (width * 0.52);
+      const my = (p0.y + p1.y) * 0.5 + 0.15;
+      const mz = (p0.z + p1.z) * 0.5 + nz * side * (width * 0.52);
+
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, totalLen, 6), railMat);
+      rail.position.set(mx, my + 0.55, mz);
+      rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      group.add(rail);
+
+      // Rail posts
+      const postCount = Math.max(2, Math.floor(horizLen / 1.4));
+      for (let p = 0; p <= postCount; p++) {
+        const pt = p / postCount;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.68, 6), railMat);
+        post.position.set(
+          lerp(p0.x, p1.x, pt) + nx * side * (width * 0.52),
+          lerp(p0.y, p1.y, pt) + 0.34,
+          lerp(p0.z, p1.z, pt) + nz * side * (width * 0.52)
+        );
+        group.add(post);
+      }
+    }
+  }
+
+  // Warm alley lantern & wet reflection glow on landing
+  const midX = (p0.x + p1.x) * 0.5;
+  const midY = (p0.y + p1.y) * 0.5;
+  const midZ = (p0.z + p1.z) * 0.5;
+  const postSide = 1;
+  const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.55, 6), railMat);
+  lampPost.position.set(midX + nx * postSide * (width * 0.56), midY + 0.78, midZ + nz * postSide * (width * 0.56));
+  group.add(lampPost);
+  createLantern(
+    midX + nx * postSide * (width * 0.42),
+    midY + 1.52,
+    midZ + nz * postSide * (width * 0.42),
+    0.72,
+    true,
+    true
+  );
+
+  // Wet puddle reflection glow at top landing
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(width + 0.4, 0.45, width + 0.4), stepMat);
+  landing.position.set(p1.x, p1.y - 0.16, p1.z);
+  landing.receiveShadow = true;
+  group.add(landing);
+
+  const puddle = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.95, width * 0.95), puddleGlowMat);
+  puddle.rotation.x = -Math.PI / 2;
+  puddle.position.set(p1.x, p1.y + 0.085, p1.z);
+  group.add(puddle);
+  wetPuddleOverlays.push(puddle);
+
+  dioramaGroup.add(group);
+}
+
+// Build 3 Iconic Winding Up-and-Down Staircase Alleys connecting Wharf -> Lantern Street -> Mid Cliff -> Peak!
+function buildAllStaircaseAlleys() {
+  // 1. Wharf to Lantern Street entry stairs (two riverside stone staircases)
+  buildStairFlight(new THREE.Vector3(-0.4, 1.48, 7.1), new THREE.Vector3(-0.4, 2.58, 5.25), 2.1);
+  buildStairFlight(new THREE.Vector3(-8.4, 1.48, 7.1), new THREE.Vector3(-8.4, 2.58, 5.25), 1.65);
+
+  // 2. Central Grand Staircase Alley (中轴石梯巷: zigzags right up the heart of the mountain!)
+  const centralPts = [
+    new THREE.Vector3(-0.6, 2.6, 1.9),
+    new THREE.Vector3(-0.6, 4.7, -1.2),
+    new THREE.Vector3(1.1, 6.2, -3.4),
+    new THREE.Vector3(-1.4, 8.2, -6.2),
+    new THREE.Vector3(-0.5, 10.6, -9.2),
+    new THREE.Vector3(-2.3, 12.6, -11.2) // arrives at crowning pavilion 「望雾楼」!
+  ];
+  for (let i = 0; i < centralPts.length - 1; i++) {
+    buildStairFlight(centralPts[i], centralPts[i + 1], 1.55);
+  }
+
+  // 3. West Zigzag Cliff Alley (西侧之字梯)
+  const westPts = [
+    new THREE.Vector3(-9.2, 2.6, 2.0),
+    new THREE.Vector3(-11.4, 5.0, -1.2),
+    new THREE.Vector3(-8.2, 7.6, -4.6),
+    new THREE.Vector3(-10.8, 10.2, -8.2),
+    new THREE.Vector3(-7.4, 12.0, -10.8)
+  ];
+  for (let i = 0; i < westPts.length - 1; i++) {
+    buildStairFlight(westPts[i], westPts[i + 1], 1.38);
+  }
+
+  // 4. East Station-to-Ridge Staircase Alley (东侧青石梯: connects Lantern Street -> Monorail Station -> Upper East Cliff)
+  const eastPts = [
+    new THREE.Vector3(8.6, 2.6, 2.0),
+    new THREE.Vector3(7.4, 4.9, -1.6),
+    new THREE.Vector3(9.8, 7.4, -5.2),
+    new THREE.Vector3(7.0, 10.1, -8.8),
+    new THREE.Vector3(4.5, 11.8, -11.2)
+  ];
+  for (let i = 0; i < eastPts.length - 1; i++) {
+    buildStairFlight(eastPts[i], eastPts[i + 1], 1.38);
+  }
+
+  // Arched Timber Sky-Bridges spanning overhead across the Central Staircase Alley!
+  function addAlleySkyBridge(x, y, z, spanW, rotY) {
+    const bg = new THREE.Group();
+    bg.position.set(x, y, z);
+    bg.rotation.y = rotY;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.25, 1.35), timberDarkMat);
+    bg.add(deck);
+    const roof = createCurvedRoofMesh(spanW + 0.4, 1.65, 0.55);
+    roof.position.y = 1.25;
+    bg.add(roof);
+    const sCap = createRoofSnowCap(spanW + 0.35, 1.6, 0.56);
+    sCap.position.y = 1.3;
+    bg.add(sCap);
+    for (const sx of [-spanW * 0.42, spanW * 0.42]) {
+      for (const sz of [-0.55, 0.55]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.25, 0.12), timberMidMat);
+        p.position.set(sx, 0.65, sz);
+        bg.add(p);
+      }
+    }
+    createLantern(x, y - 0.1, z, 0.8, false, true);
+    dioramaGroup.add(bg);
+  }
+
+  addAlleySkyBridge(-0.4, 6.2, -1.4, 3.6, 0.08);
+  addAlleySkyBridge(-1.1, 10.2, -6.4, 3.4, -0.12);
+}
+buildAllStaircaseAlleys();
+
+function isOnStairCorridor(x, z, extraR = 0.85) {
+  for (let i = 0; i < stairCorridors.length; i++) {
+    const c = stairCorridors[i];
+    const r = c.r + extraR;
+    const dx = x - c.x, dz = z - c.z;
+    if (dx * dx + dz * dz < r * r) return true;
+  }
+  return false;
+}
+
+/* ============================================================================
+   11. TIERED CASCADING STILT HOUSES (依山层层叠叠的吊脚楼) & PEAK PAVILION
+============================================================================ */
+const facadeMaterials = facadeVariants.map((v) => {
+  const m = new THREE.MeshStandardMaterial({
+    map: v.map,
+    emissiveMap: v.emissiveMap,
+    emissive: new THREE.Color(0xffb562),
+    emissiveIntensity: 1.55,
+    roughness: 0.62
+  });
+  return m;
+});
+
+function createStiltHouse({ x, z, baseY, w, d, floors, rotY = 0, addSign = false, lanternCount = 2 }) {
+  const g = new THREE.Group();
+  g.position.set(x, baseY, z);
+  g.rotation.y = rotY;
+
+  // 1. Timber Stilts extending all the way down into the cliff slope beneath!
+  const minGround = Math.min(
+    getTerrainHeight(x - w * 0.45, z + d * 0.45),
+    getTerrainHeight(x + w * 0.45, z + d * 0.45),
+    getTerrainHeight(x, z + d * 0.5)
+  );
+  const stiltDrop = Math.max(0.8, baseY - minGround + 0.9);
+  const colPositions = [
+    [-w * 0.44, d * 0.44],
+    [w * 0.44, d * 0.44],
+    [-w * 0.44, -d * 0.44],
+    [w * 0.44, -d * 0.44]
+  ];
+  if (w > 2.6) {
+    colPositions.push([0, d * 0.44], [0, -d * 0.44]);
+  }
+  colPositions.forEach(([cx, cz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, stiltDrop, 6), timberDarkMat);
+    post.position.set(cx, -stiltDrop * 0.5, cz);
+    post.castShadow = true;
+    g.add(post);
+  });
+
+  // Diagonal timber cross-bracing on the front stilt bay (signature 吊脚楼 look!)
+  if (stiltDrop > 1.35) {
+    const braceH = Math.min(stiltDrop * 0.72, 2.4);
+    const diagLen = Math.hypot(w * 0.85, braceH);
+    const angle = Math.atan2(braceH, w * 0.85);
+    for (const s of [-1, 1]) {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.075, 0.075), timberDarkMat);
+      brace.position.set(0, -braceH * 0.52, d * 0.42);
+      brace.rotation.z = s * angle;
+      g.add(brace);
+    }
+    // Horizontal tie beam
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(w * 0.95, 0.1, 0.1), timberDarkMat);
+    tie.position.set(0, -braceH * 0.5, d * 0.44);
+    g.add(tie);
+  }
+
+  // Timber deck platform
+  const floorPlatform = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.16, d + 0.35), timberDarkMat);
+  floorPlatform.position.y = 0.05;
+  floorPlatform.castShadow = true;
+  floorPlatform.receiveShadow = true;
+  g.add(floorPlatform);
+
+  // 2. Multi-story Timber Structure with Cantilevered Upper Stories & Balconies
+  let curY = 0.12;
+  const floorH = 1.18;
+  for (let f = 0; f < floors; f++) {
+    const fw = w * (f > 0 ? 1.04 : 1.0);
+    const fd = d * (f > 0 ? 1.05 : 1.0);
+    const mat = facadeMaterials[Math.floor(rand() * facadeMaterials.length)];
+    const story = new THREE.Mesh(new THREE.BoxGeometry(fw, floorH, fd), mat);
+    story.position.y = curY + floorH * 0.5;
+    story.castShadow = true;
+    story.receiveShadow = true;
+    g.add(story);
+
+    // Cantilevered wooden balcony & railing on front (+Z)
+    const balc = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.16, 0.08, 0.38), timberMidMat);
+    balc.position.set(0, curY + 0.04, fd * 0.5 + 0.16);
+    g.add(balc);
+
+    const railTop = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.16, 0.055, 0.055), timberDarkMat);
+    railTop.position.set(0, curY + 0.38, fd * 0.5 + 0.32);
+    g.add(railTop);
+
+    // Intermediate mini-eave overhang between floors for tiered silhouette
+    if (f < floors - 1 && rand() > 0.35) {
+      const miniEave = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.52, 0.08, fd + 0.52), roofMat);
+      miniEave.position.y = curY + floorH + 0.02;
+      g.add(miniEave);
+    }
+
+    curY += floorH;
+  }
+
+  // 3. Sweeping Upturned Curved Tile Roof (飞檐翘角) + Snow Cap
+  const roofW = w * 1.32;
+  const roofD = d * 1.34;
+  const roofH = 0.72 + floors * 0.12;
+  const roof = createCurvedRoofMesh(roofW, roofD, roofH);
+  roof.position.y = curY - 0.06;
+  g.add(roof);
+
+  const sCap = createRoofSnowCap(roofW, roofD, roofH);
+  sCap.position.y = curY - 0.01;
+  g.add(sCap);
+
+  // 4. Hanging Eaves Lanterns on the front overhang
+  if (lanternCount > 0) {
+    const cosR = Math.cos(rotY);
+    const sinR = Math.sin(rotY);
+    for (let li = 0; li < lanternCount; li++) {
+      const lx = lanternCount === 1 ? 0 : lerp(-w * 0.38, w * 0.38, li / (lanternCount - 1));
+      const lz = d * 0.58;
+      const wx = x + lx * cosR + lz * sinR;
+      const wz = z - lx * sinR + lz * cosR;
+      const wy = baseY + curY - 0.08;
+      createLantern(wx, wy, wz, 0.68, rand() > 0.65, false);
+    }
+  }
+
+  dioramaGroup.add(g);
+}
+
+// Place Cascading Stilt Houses across 4 Distinct Vertical Mountain Tiers!
+function buildCityStiltHouses() {
+  // TIER 1: Riverside Cantilevered Stilt Houses (south of Lantern Street, stilts plunging to wharf!)
+  const riversideSpecs = [
+    { x: -12.6, z: 6.1, w: 3.1, d: 1.9, floors: 2 },
+    { x: -5.4,  z: 6.0, w: 3.2, d: 1.85, floors: 2 },
+    { x: -2.4,  z: 6.05, w: 2.3, d: 1.8, floors: 2 },
+    { x: 2.3,   z: 6.05, w: 2.9, d: 1.85, floors: 2 },
+    { x: 5.5,   z: 6.0, w: 3.0, d: 1.9, floors: 3 },
+    { x: 8.9,   z: 6.05, w: 2.9, d: 1.85, floors: 2 },
+    { x: 12.1,  z: 6.0, w: 2.8, d: 1.85, floors: 2 }
+  ];
+  riversideSpecs.forEach((s) => {
+    createStiltHouse({
+      x: s.x,
+      z: s.z,
+      baseY: 2.65,
+      w: s.w,
+      d: s.d,
+      floors: s.floors,
+      rotY: randRange(-0.06, 0.06),
+      lanternCount: 2
+    });
+  });
+
+  // TIER 2: Lantern Street North Wall Shopfronts (tall 2-3 story wooden facades)
+  const streetNorthX = [-12.2, -6.5, -3.5, 2.2, 5.2, 11.4];
+  streetNorthX.forEach((sx) => {
+    createStiltHouse({
+      x: sx,
+      z: 0.72,
+      baseY: 2.62,
+      w: 2.65 + rand() * 0.45,
+      d: 2.05,
+      floors: 2 + (rand() > 0.4 ? 1 : 0),
+      rotY: randRange(-0.05, 0.05),
+      lanternCount: 2
+    });
+  });
+
+  // TIER 3 & 4: Dense Cascading Mountainside Clusters rising organically up the cliffs!
+  const tierRows = [
+    { z: -0.6, xList: [-13.6, -9.8, -6.2, -3.4, 1.4, 9.6, 12.6, 15.0], floorMin: 2, floorMax: 3 },
+    { z: -3.2, xList: [-14.2, -11.4, -7.8, -5.0, -2.5, 9.2, 12.0, 14.4], floorMin: 2, floorMax: 3 },
+    { z: -5.8, xList: [-14.2, -11.2, -7.8, -5.0, -2.8, 1.0, 4.0, 6.8, 11.4, 14.0], floorMin: 2, floorMax: 3 },
+    { z: -8.6, xList: [-13.8, -10.8, -7.6, -4.8, -2.2, 1.8, 4.8, 8.8, 11.8, 14.2], floorMin: 2, floorMax: 3 },
+    { z: -11.5, xList: [-13.0, -9.8, -6.4, 1.6, 4.6, 7.8, 11.0, 13.6], floorMin: 2, floorMax: 3 },
+    { z: -14.0, xList: [-10.8, -7.2, -3.6, 0.8, 4.4, 8.6, 12.0], floorMin: 1, floorMax: 2 }
+  ];
+
+  tierRows.forEach((row) => {
+    row.xList.forEach((bx) => {
+      const x = bx + randRange(-0.35, 0.35);
+      const z = row.z + randRange(-0.35, 0.35);
+
+      // Avoid clipping the Through-Building Monorail Station footprint (X in [0.9, 7.5], Z in [-5.4, -0.2])
+      if (x > 0.9 && x < 7.5 && z > -5.4 && z < -0.2) return;
+      // Avoid clipping the crowning Watchtower Pavilion around (-2.5, -11.8)
+      if (Math.hypot(x + 2.5, z + 11.8) < 2.8) return;
+      // Avoid blocking the monorail guideway or staircase alleys!
+      if (isNearTrack(x, z, 1.45)) return;
+      if (isOnStairCorridor(x, z, 0.78)) return;
+
+      const baseY = getTerrainHeight(x, z) + 0.15;
+      const w = 2.15 + rand() * 0.95;
+      const d = 1.75 + rand() * 0.7;
+      const floors = row.floorMin + Math.floor(rand() * (row.floorMax - row.floorMin + 1));
+
+      createStiltHouse({
+        x,
+        z,
+        baseY,
+        w,
+        d,
+        floors,
+        rotY: randRange(-0.18, 0.18),
+        lanternCount: rand() > 0.45 ? 1 : 0
+      });
+    });
+  });
+
+  // Crowning Mountain Peak Watchtower Pavilion ("望雾楼") at (-2.5, -11.8)
+  buildPeakPavilion(-2.5, -11.8);
+}
+
+function buildPeakPavilion(x, z) {
+  const baseY = getTerrainHeight(x, z);
+  const g = new THREE.Group();
+  g.position.set(x, baseY, z);
+
+  // Stone podium terrace
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.1, 1.5, 8), masonryMat);
+  base.position.y = 0.25;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  g.add(base);
+
+  // 3 tapering octagonal pavilion tiers with glowing warm interior & flying upturned roofs!
+  let y = 1.0;
+  const tiers = [
+    { r: 1.95, h: 1.45, roofR: 2.9 },
+    { r: 1.48, h: 1.25, roofR: 2.3 },
+    { r: 1.05, h: 1.15, roofR: 1.75 }
+  ];
+  const coreGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffd28a,
+    emissive: 0xff9333,
+    emissiveIntensity: 1.85,
+    roughness: 0.4
+  });
+
+  tiers.forEach((t, idx) => {
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(t.r * 0.85, t.r * 0.9, t.h, 8), coreGlowMat);
+    core.position.y = y + t.h * 0.5;
+    g.add(core);
+
+    // 8 red-brown exterior timber pillars
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, t.h, 6), timberDarkMat);
+      col.position.set(Math.cos(a) * t.r, y + t.h * 0.5, Math.sin(a) * t.r);
+      g.add(col);
+    }
+
+    // Flared octagonal tile roof
+    const rGeo = new THREE.ConeGeometry(t.roofR, idx === 2 ? 1.35 : 0.72, 8);
+    const rMesh = new THREE.Mesh(rGeo, roofMat);
+    rMesh.position.y = y + t.h + (idx === 2 ? 0.55 : 0.25);
+    rMesh.castShadow = true;
+    g.add(rMesh);
+
+    const sMesh = new THREE.Mesh(new THREE.ConeGeometry(t.roofR * 0.98, idx === 2 ? 1.36 : 0.73, 8), snowCapMat);
+    sMesh.position.y = rMesh.position.y + 0.06;
+    g.add(sMesh);
+
+    // Warm golden eave ring
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(t.roofR * 0.86, 0.045, 6, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffb355 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y + t.h - 0.05;
+    g.add(ring);
+
+    y += t.h + 0.15;
+  });
+
+  // Glowing golden finial spire on top of 「望雾楼」
+  const finial = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffe6a6 })
+  );
+  finial.position.y = y + 1.1;
+  g.add(finial);
+
+  dioramaGroup.add(g);
+}
+buildCityStiltHouses();
+
+/* ============================================================================
+   12. CLIFFSIDE PINE TREES & MINIATURE UMBRELLA PEDESTRIANS
+============================================================================ */
+const foliageMat = new THREE.MeshStandardMaterial({ color: 0x162b22, roughness: 0.78 });
+const pineSnowMeshes = [];
+
+function createCliffPine(x, z, scale = 1.0) {
+  const y = getTerrainHeight(x, z);
+  const g = new THREE.Group();
+  g.position.set(x, y - 0.1, z);
+
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.12 * scale, 1.3 * scale, 6), timberDarkMat);
+  trunk.position.y = 0.62 * scale;
+  trunk.rotation.z = randRange(-0.14, 0.14);
+  g.add(trunk);
+
+  const layers = 3;
+  for (let i = 0; i < layers; i++) {
+    const r = (0.78 - i * 0.18) * scale;
+    const h = (0.72 - i * 0.08) * scale;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), foliageMat);
+    cone.position.y = (1.1 + i * 0.48) * scale;
+    cone.castShadow = true;
+    g.add(cone);
+
+    const snowCone = new THREE.Mesh(new THREE.ConeGeometry(r * 0.96, h * 0.7, 7), snowCapMat);
+    snowCone.position.y = cone.position.y + 0.12 * scale;
+    g.add(snowCone);
+  }
+  dioramaGroup.add(g);
+}
+
+// Scatter 42 gnarled cliffside pine trees in natural open mountain pockets
+for (let i = 0; i < 65; i++) {
+  const x = randRange(-16.5, 16.5);
+  const z = randRange(-15.0, 5.2);
+  if (z > 1.2 && z < 6.4 && Math.abs(x) < 13.5) continue;
+  if (x > 0.2 && x < 8.2 && z > -6.0 && z < 0.6) continue;
+  if (Math.hypot(x + 2.5, z + 11.8) < 3.4) continue;
+  if (isNearTrack(x, z, 1.7)) continue;
+  if (isOnStairCorridor(x, z, 1.2)) continue;
+  createCliffPine(x, z, 0.72 + rand() * 0.65);
+}
+
+// Miniature Pedestrians with Translucent Umbrellas (visible umbrellas in Rain, folded away in Clear!)
+const pedestrians = [];
+const umbrellaMeshes = [];
+
+function createPedestrian(pathPoints, speed, umbrellaColor) {
+  const g = new THREE.Group();
+  const coatMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setHSL(rand(), 0.28, 0.26),
+    roughness: 0.75
+  });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.34, 7), coatMat);
+  body.position.y = 0.2;
+  g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 7), new THREE.MeshStandardMaterial({ color: 0xe2c4a8 }));
+  head.position.y = 0.43;
+  g.add(head);
+
+  // Miniature translucent glowing umbrella
+  const umbGroup = new THREE.Group();
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 4), railMat);
+  handle.position.set(0.04, 0.44, 0.03);
+  umbGroup.add(handle);
+
+  const dome = new THREE.Mesh(
+    new THREE.ConeGeometry(0.22, 0.11, 8),
+    new THREE.MeshStandardMaterial({
+      color: umbrellaColor,
+      emissive: umbrellaColor,
+      emissiveIntensity: 0.42,
+      roughness: 0.3,
+      transparent: true,
+      opacity: 0.92
+    })
+  );
+  dome.position.set(0.04, 0.56, 0.03);
+  umbGroup.add(dome);
+  g.add(umbGroup);
+  umbrellaMeshes.push(umbGroup);
+
+  dioramaGroup.add(g);
+  const curve = new THREE.CatmullRomCurve3(pathPoints);
+  pedestrians.push({ group: g, curve, t: rand(), dir: rand() > 0.5 ? 1 : -1, speed });
+}
+
+const umbColors = [0xff5e4d, 0xffc857, 0x6cd4ff, 0xfff2dc, 0xff8264, 0x8de4c6];
+for (let i = 0; i < 10; i++) {
+  const zLane = 2.75 + rand() * 1.75;
+  createPedestrian(
+    [
+      new THREE.Vector3(-11.5 + rand() * 3, 2.62, zLane),
+      new THREE.Vector3(0, 2.62, zLane + randRange(-0.25, 0.25)),
+      new THREE.Vector3(11.5 - rand() * 3, 2.62, zLane)
+    ],
+    0.012 + rand() * 0.012,
+    umbColors[i % umbColors.length]
+  );
+}
+// Pedestrians walking up & down the Central Staircase Alley!
+for (let i = 0; i < 4; i++) {
+  createPedestrian(
+    [
+      new THREE.Vector3(-0.6, 2.68, 1.8),
+      new THREE.Vector3(-0.6, 4.78, -1.2),
+      new THREE.Vector3(1.1, 6.28, -3.4),
+      new THREE.Vector3(-1.4, 8.28, -6.2)
+    ],
+    0.018 + rand() * 0.01,
+    umbColors[(i + 2) % umbColors.length]
+  );
+}
+
+/* ============================================================================
+   13. WEATHER SYSTEMS: RAIN STREAKS, PUDDLE RIPPLES, SNOWFLAKES, MIST & FIREFLIES
+============================================================================ */
+// A. Delicate Slanted Falling Rain Streaks (2,400 misty night rain threads)
+const RAIN_COUNT = 2400;
+const rainPositions = new Float32Array(RAIN_COUNT * 6);
+const rainSpeeds = new Float32Array(RAIN_COUNT);
+for (let i = 0; i < RAIN_COUNT; i++) {
+  const x = randRange(-22, 22);
+  const y = randRange(0.8, 28);
+  const z = randRange(-20, 20);
+  const len = 0.42 + rand() * 0.42;
+  rainSpeeds[i] = 17 + rand() * 10;
+  rainPositions[i * 6] = x;
+  rainPositions[i * 6 + 1] = y;
+  rainPositions[i * 6 + 2] = z;
+  rainPositions[i * 6 + 3] = x - 0.16 * len;
+  rainPositions[i * 6 + 4] = y - len;
+  rainPositions[i * 6 + 5] = z + 0.05 * len;
+}
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+const rainMat = new THREE.LineBasicMaterial({
+  color: 0x9ec0e6,
+  transparent: true,
+  opacity: 0.23,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+scene.add(rainLines);
+
+// B. Expanding Raindrop Splash Rings on River & Wet Lantern Street (90 delicate rings)
+const RIPPLE_COUNT = 90;
+const rippleRingGeo = new THREE.RingGeometry(0.095, 0.115, 18);
+rippleRingGeo.rotateX(-Math.PI / 2);
+const rippleMat = new THREE.MeshBasicMaterial({
+  color: 0x9fc2e6,
+  transparent: true,
+  opacity: 0.14,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+const rippleMesh = new THREE.InstancedMesh(rippleRingGeo, rippleMat, RIPPLE_COUNT);
+const rippleData = [];
+const dummyObj = new THREE.Object3D();
+for (let i = 0; i < RIPPLE_COUNT; i++) {
+  const onRiver = i < 72;
+  rippleData.push({
+    x: onRiver ? randRange(-16.8, 16.8) : randRange(-12.8, 12.8),
+    y: onRiver ? RIVER_Y + 0.025 : 2.64,
+    z: onRiver ? randRange(7.8, 15.2) : randRange(2.2, 5.1),
+    age: rand(),
+    speed: 0.8 + rand() * 0.75,
+    maxScale: onRiver ? (1.8 + rand() * 1.4) : (0.9 + rand() * 0.7)
+  });
+}
+scene.add(rippleMesh);
+
+// C. Swirling 3D Snowflakes (2,200 soft flakes)
+const SNOW_COUNT = 2200;
+const snowPos = new Float32Array(SNOW_COUNT * 3);
+const snowVel = new Float32Array(SNOW_COUNT * 3);
+for (let i = 0; i < SNOW_COUNT; i++) {
+  snowPos[i * 3] = randRange(-22, 22);
+  snowPos[i * 3 + 1] = randRange(0.5, 27);
+  snowPos[i * 3 + 2] = randRange(-19, 19);
+  snowVel[i * 3] = randRange(-0.5, 0.5);
+  snowVel[i * 3 + 1] = -(1.2 + rand() * 1.4);
+  snowVel[i * 3 + 2] = randRange(-0.4, 0.4);
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snowMat = new THREE.PointsMaterial({
+  color: 0xf0f7ff,
+  size: 0.34,
+  map: snowFlakeTex,
+  transparent: true,
+  opacity: 0.0,
+  depthWrite: false
+});
+const snowPoints = new THREE.Points(snowGeo, snowMat);
+scene.add(snowPoints);
+
+// D. Drifting Mountain & River Mist Wisps ("雾川" signature mist!)
+const mistSprites = [];
+for (let i = 0; i < 24; i++) {
+  const sp = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: mistTex,
+      color: 0x9cb4d0,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false
+    })
+  );
+  const bx = randRange(-16, 16);
+  const by = i < 12 ? randRange(1.6, 4.2) : randRange(7.5, 13.5);
+  const bz = i < 12 ? randRange(7.5, 14.2) : randRange(-13.5, -3.0);
+  const sc = 6.5 + rand() * 6.5;
+  sp.position.set(bx, by, bz);
+  sp.scale.set(sc * 1.5, sc * 0.72, 1);
+  scene.add(sp);
+  mistSprites.push({ sprite: sp, baseX: bx, baseY: by, speed: 0.18 + rand() * 0.25, phase: rand() * Math.PI * 2, baseOp: 0.09 + rand() * 0.09 });
+}
+
+// E. Clear-Night Golden Fireflies near River & Pines
+const FIREFLY_COUNT = 85;
+const ffPos = new Float32Array(FIREFLY_COUNT * 3);
+const ffBase = [];
+for (let i = 0; i < FIREFLY_COUNT; i++) {
+  const x = randRange(-15, 15);
+  const z = randRange(-13, 12);
+  const y = Math.max(RIVER_Y + 0.8, getTerrainHeight(x, z) + 0.6 + rand() * 2.4);
+  ffBase.push({ x, y, z, phase: rand() * Math.PI * 2 });
+  ffPos[i * 3] = x; ffPos[i * 3 + 1] = y; ffPos[i * 3 + 2] = z;
+}
+const ffGeo = new THREE.BufferGeometry();
+ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+const ffMat = new THREE.PointsMaterial({
+  color: 0xffd278,
+  size: 0.26,
+  map: softGlowTex,
+  transparent: true,
+  opacity: 0.0,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+const fireflies = new THREE.Points(ffGeo, ffMat);
+scene.add(fireflies);
+
+/* ============================================================================
+   14. WEATHER STATE MACHINE (晴 / 雨 / 雪) WITH SMOOTH TRANSITIONS
+============================================================================ */
+let currentWeather = 'rain';
+const weatherWeights = { clear: 0, rain: 1, snow: 0 };
+const weatherTarget = { clear: 0, rain: 1, snow: 0 };
+
+const weatherMeta = {
+  clear: { caption: '临江微缩山城 · 晴夜沙盘', dot: '#ffd166' },
+  rain:  { caption: '临江微缩山城 · 雨夜沙盘', dot: '#ff8c42' },
+  snow:  { caption: '临江微缩山城 · 雪夜沙盘', dot: '#8ecae6' }
+};
+
+function setWeather(mode) {
+  currentWeather = mode;
+  weatherTarget.clear = mode === 'clear' ? 1 : 0;
+  weatherTarget.rain = mode === 'rain' ? 1 : 0;
+  weatherTarget.snow = mode === 'snow' ? 1 : 0;
+
+  document.querySelectorAll('[data-weather]').forEach((btn) => {
+    btn.classList.toggle('weather-active', btn.dataset.weather === mode);
+  });
+  document.getElementById('weather-caption').textContent = weatherMeta[mode].caption;
+  const dot = document.getElementById('weather-dot');
+  dot.style.background = weatherMeta[mode].dot;
+  dot.style.boxShadow = `0 0 8px ${weatherMeta[mode].dot}`;
+
+  soundEngine.playClick();
+}
+
+const cBgRain = new THREE.Color(0x090e18);
+const cBgClear = new THREE.Color(0x060a16);
+const cBgSnow = new THREE.Color(0x111926);
+
+const cFogRain = new THREE.Color(0x0e1726);
+const cFogClear = new THREE.Color(0x0a1122);
+const cFogSnow = new THREE.Color(0x1c2738);
+
+const cSkyHorRain = new THREE.Color(0x152236);
+const cSkyHorClear = new THREE.Color(0x132242);
+const cSkyHorSnow = new THREE.Color(0x28374d);
+
+const cMoonRain = new THREE.Color(0x7aa4d6);
+const cMoonClear = new THREE.Color(0xb6d2ff);
+const cMoonSnow = new THREE.Color(0xd2e6fa);
+
+const cWork = new THREE.Color();
+
+function updateWeatherBlending(dt, elapsed) {
+  const rate = Math.min(1, dt * 2.2);
+  weatherWeights.clear = lerp(weatherWeights.clear, weatherTarget.clear, rate);
+  weatherWeights.rain = lerp(weatherWeights.rain, weatherTarget.rain, rate);
+  weatherWeights.snow = lerp(weatherWeights.snow, weatherTarget.snow, rate);
+
+  const wC = weatherWeights.clear;
+  const wR = weatherWeights.rain;
+  const wS = weatherWeights.snow;
+
+  // Sky & Fog colors
+  cWork.setRGB(
+    cBgClear.r * wC + cBgRain.r * wR + cBgSnow.r * wS,
+    cBgClear.g * wC + cBgRain.g * wR + cBgSnow.g * wS,
+    cBgClear.b * wC + cBgRain.b * wR + cBgSnow.b * wS
+  );
+  scene.background.copy(cWork);
+
+  scene.fog.color.setRGB(
+    cFogClear.r * wC + cFogRain.r * wR + cFogSnow.r * wS,
+    cFogClear.g * wC + cFogRain.g * wR + cFogSnow.g * wS,
+    cFogClear.b * wC + cFogRain.b * wR + cFogSnow.b * wS
+  );
+  scene.fog.density = 0.0085 * wC + 0.0155 * wR + 0.014 * wS;
+
+  skyMat.uniforms.uHorizonColor.value.setRGB(
+    cSkyHorClear.r * wC + cSkyHorRain.r * wR + cSkyHorSnow.r * wS,
+    cSkyHorClear.g * wC + cSkyHorRain.g * wR + cSkyHorSnow.g * wS,
+    cSkyHorClear.b * wC + cSkyHorRain.b * wR + cSkyHorSnow.b * wS
+  );
+
+  // Lighting mood
+  moonLight.color.setRGB(
+    cMoonClear.r * wC + cMoonRain.r * wR + cMoonSnow.r * wS,
+    cMoonClear.g * wC + cMoonRain.g * wR + cMoonSnow.g * wS,
+    cMoonClear.b * wC + cMoonRain.b * wR + cMoonSnow.b * wS
+  );
+  moonLight.intensity = 1.38 * wC + 0.96 * wR + 1.24 * wS;
+  hemiLight.intensity = 0.72 * wC + 0.76 * wR + 1.02 * wS;
+  bloomPass.strength = 0.46 * wC + 0.56 * wR + 0.50 * wS;
+
+  // Stars & Moon visibility in Clear night
+  starMat.opacity = wC * (0.78 + Math.sin(elapsed * 1.4) * 0.12);
+  moonCore.material.opacity = wC * 0.95;
+  moonHalo.material.opacity = wC * 0.58;
+  ffMat.opacity = wC * 0.78;
+
+  // Rain & Puddle Ripples visibility
+  rainMat.opacity = wR * 0.23;
+  rainLines.visible = wR > 0.015;
+  rippleMat.opacity = wR * 0.14;
+  rippleMesh.visible = wR > 0.015;
+  puddleGlowMat.opacity = wR * 0.58 + wC * 0.08;
+
+  // Snowflakes & Snow Accumulation on roofs, cliffs, stairs, and pines
+  snowMat.opacity = wS * 0.88;
+  snowPoints.visible = wS > 0.015;
+  snowCapMat.opacity = smoothstep(0.05, 0.92, wS) * 0.92;
+  snowMaterials.forEach((m) => (m.uniforms.uOpacity.value = smoothstep(0.05, 0.92, wS)));
+
+  // Wetness roughness updates
+  wetReactiveMaterials.forEach(({ mat, rainRough, clearRough, snowRough }) => {
+    mat.roughness = clearRough * wC + rainRough * wR + snowRough * wS;
+  });
+
+  // Update real-time planar reflector shaders (river + wet lantern street!)
+  riverReflector.material.uniforms.uTime.value = elapsed;
+  riverReflector.material.uniforms.uRain.value = wR;
+  riverReflector.material.uniforms.uSnow.value = wS;
+
+  wetStreetReflector.material.uniforms.uTime.value = elapsed;
+  wetStreetReflector.material.uniforms.uRain.value = wR;
+  wetStreetReflector.material.uniforms.uSnow.value = wS;
+
+  // Show miniature umbrellas during Rain or Snow
+  const umbScale = clamp(wR + wS * 0.85, 0, 1);
+  umbrellaMeshes.forEach((u) => {
+    u.visible = umbScale > 0.08;
+    u.scale.setScalar(umbScale);
+  });
+
+  // Mist intensity (signature misty "雾川" in Rain & Snow, clearer in Clear)
+  const mistMult = 0.28 * wC + 1.15 * wR + 0.88 * wS;
+  mistSprites.forEach((m) => {
+    m.sprite.material.opacity = m.baseOp * mistMult;
+    m.sprite.position.x = m.baseX + Math.sin(elapsed * m.speed + m.phase) * 2.2;
+    m.sprite.position.y = m.baseY + Math.cos(elapsed * m.speed * 0.7 + m.phase) * 0.35;
+  });
+
+  // Update Audio mix
+  soundEngine.updateWeatherMix(wC, wR, wS);
+}
+
+/* ============================================================================
+   15. 30-SECOND AUTOMATIC CINEMATIC TOUR (自动漫游)
+============================================================================ */
+const TOUR_DURATION = 30.0;
+let tourActive = false;
+let tourElapsed = 0.0;
+let tourStartPos = new THREE.Vector3();
+let tourStartTarget = new THREE.Vector3();
+
+// Carefully collision-checked camera flight path:
+// High-altitude establish -> Dive into Lantern Street -> Climb Staircase Alley & Watch Monorail Pass Through Building -> Pull Out to Panorama!
+// Uniformly-timed cinematic keyframes (sampled with getPoint(u) so every phase hits exact seconds with zero roof clipping!):
+// 0-6s: High dive -> 6-15s: Low eye-level glide right through Lantern Street -> 15-22s: Rise out to unobstructed Staircase + Monorail view -> 22-30s: Pull out to full diorama panorama!
+const tourPosCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-19.0, 23.0, 32.5),  // t=0.0s  High establishing view
+  new THREE.Vector3(14.2, 6.2, 5.2),     // t=5.0s  Swooping down into East Lantern Street mouth
+  new THREE.Vector3(8.2, 3.62, 3.65),    // t=10.0s Inside Lantern Street (East) under lanterns!
+  new THREE.Vector3(-2.8, 3.62, 3.65),   // t=15.0s Inside Lantern Street (Center-West) over wet mirror puddles!
+  new THREE.Vector3(-13.8, 6.4, 7.6),    // t=20.0s Exiting West mouth & rising cleanly over river
+  new THREE.Vector3(-1.5, 12.6, 13.5),   // t=25.0s Unobstructed showcase of Staircase Alley & Through-Building Monorail!
+  new THREE.Vector3(24.8, 23.2, 38.2)    // t=30.0s Full tabletop miniature diorama panorama
+], false, 'centripetal', 0.5);
+
+const tourLookCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0.0, 5.0, 0.0),      // t=0.0s  Diorama center
+  new THREE.Vector3(3.5, 3.5, 3.65),     // t=5.0s  Looking into Lantern Street
+  new THREE.Vector3(-4.5, 3.45, 3.65),   // t=10.0s Straight down the glowing wet Lantern Street!
+  new THREE.Vector3(-12.5, 3.5, 3.65),   // t=15.0s Looking ahead through lanterns & shop signs
+  new THREE.Vector3(1.5, 6.8, -1.8),     // t=20.0s Sweeping gaze onto staircases & mountain stilt houses
+  new THREE.Vector3(3.5, 7.4, -2.5),     // t=25.0s Locked cleanly onto Through-Building Monorail & Central Stairs
+  new THREE.Vector3(0.0, 5.2, -0.3)      // t=30.0s Full tabletop diorama panorama
+], false, 'centripetal', 0.5);
+
+const tourBanner = document.getElementById('tour-banner');
+const tourPhaseEl = document.getElementById('tour-phase');
+const tourTimerEl = document.getElementById('tour-timer');
+const tourBarFill = document.getElementById('tour-bar-fill');
+const btnTour = document.getElementById('btn-tour');
+const tourLabel = document.getElementById('tour-label');
+const tourIconPlay = document.getElementById('tour-icon-play');
+const tourIconStop = document.getElementById('tour-icon-stop');
+
+function getTourPhaseName(u) {
+  if (u < 0.22) return '高空俯冲 · 临江雾川';
+  if (u < 0.55) return '穿梭灯笼长街 · 湿石倒影';
+  if (u < 0.78) return '攀登青石台阶 · 单轨穿楼';
+  return '拉出云端 · 沙盘全景';
+}
+
+function startTour() {
+  tourActive = true;
+  tourElapsed = 0.0;
+  tourStartPos.copy(camera.position);
+  tourStartTarget.copy(controls.target);
+  controls.enabled = false;
+
+  // Gently align train phase so it glides dramatically through the station right at t ≈ 18..22s!
+  trainU = 0.58;
+
+  btnTour.classList.add('running');
+  tourLabel.textContent = '停止漫游';
+  tourIconPlay.style.display = 'none';
+  tourIconStop.style.display = 'block';
+  tourBanner.classList.add('active');
+  soundEngine.playClick();
+}
+
+function stopTour() {
+  tourActive = false;
+  controls.enabled = true;
+  controls.update();
+
+  btnTour.classList.remove('running');
+  tourLabel.textContent = '自动漫游';
+  tourIconPlay.style.display = 'block';
+  tourIconStop.style.display = 'none';
+  tourBanner.classList.remove('active');
+}
+
+// Smooth camera reset helper
+let resetLerp = 0;
+let resetFromPos = new THREE.Vector3();
+let resetFromTarget = new THREE.Vector3();
+function triggerResetView() {
+  if (tourActive) stopTour();
+  resetFromPos.copy(camera.position);
+  resetFromTarget.copy(controls.target);
+  resetLerp = 0.001;
+  soundEngine.playClick();
+}
+
+/* ============================================================================
+   16. PROCEDURAL WEB AUDIO SOUNDSCAPE (100% CODE SYNTHESIZED)
+============================================================================ */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.enabled = false;
+    this.masterGain = null;
+    this.rainGain = null;
+    this.riverGain = null;
+    this.windGain = null;
+    this.trainGain = null;
+    this.trainOsc = null;
+    this.chimeTimer = 0;
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    this.ctx = new AudioCtx();
+
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = 0.0001;
+    this.masterGain.connect(this.ctx.destination);
+
+    // Create 3-second seamless pink/brown noise buffer
+    const sr = this.ctx.sampleRate;
+    const bufLen = sr * 3;
+    const noiseBuf = this.ctx.createBuffer(1, bufLen, sr);
+    const data = noiseBuf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < bufLen; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
+      b6 = white * 0.115926;
+    }
+
+    // 1. Rain layer (bandpass patter + soft eaves hiss)
+    const rainSrc = this.ctx.createBufferSource();
+    rainSrc.buffer = noiseBuf;
+    rainSrc.loop = true;
+    const rainFilter = this.ctx.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 1850;
+    rainFilter.Q.value = 0.6;
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = 0.48;
+    rainSrc.connect(rainFilter).connect(this.rainGain).connect(this.masterGain);
+    rainSrc.start();
+
+    // 2. River murmur layer (deep warm lowpass)
+    const riverSrc = this.ctx.createBufferSource();
+    riverSrc.buffer = noiseBuf;
+    riverSrc.loop = true;
+    const riverFilter = this.ctx.createBiquadFilter();
+    riverFilter.type = 'lowpass';
+    riverFilter.frequency.value = 340;
+    this.riverGain = this.ctx.createGain();
+    this.riverGain.gain.value = 0.42;
+    riverSrc.connect(riverFilter).connect(this.riverGain).connect(this.masterGain);
+    riverSrc.start();
+
+    // 3. Snowy mountain hush wind layer
+    const windSrc = this.ctx.createBufferSource();
+    windSrc.buffer = noiseBuf;
+    windSrc.loop = true;
+    const windFilter = this.ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 520;
+    windFilter.Q.value = 2.4;
+    this.windGain = this.ctx.createGain();
+    this.windGain.gain.value = 0.0;
+    windSrc.connect(windFilter).connect(this.windGain).connect(this.masterGain);
+    windSrc.start();
+
+    // 4. Subtle Monorail electric hum (distance attenuated)
+    this.trainOsc = this.ctx.createOscillator();
+    this.trainOsc.type = 'triangle';
+    this.trainOsc.frequency.value = 108;
+    const trainFilter = this.ctx.createBiquadFilter();
+    trainFilter.type = 'lowpass';
+    trainFilter.frequency.value = 280;
+    this.trainGain = this.ctx.createGain();
+    this.trainGain.gain.value = 0.0;
+    this.trainOsc.connect(trainFilter).connect(this.trainGain).connect(this.masterGain);
+    this.trainOsc.start();
+  }
+
+  toggle() {
+    this.init();
+    if (!this.ctx) return false;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    this.enabled = !this.enabled;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.cancelScheduledValues(now);
+    this.masterGain.gain.setTargetAtTime(this.enabled ? 0.42 : 0.0001, now, 0.25);
+    if (this.enabled) this.playClick();
+    return this.enabled;
+  }
+
+  updateWeatherMix(wC, wR, wS) {
+    if (!this.ctx || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    this.rainGain.gain.setTargetAtTime(wR * 0.58, now, 0.2);
+    this.riverGain.gain.setTargetAtTime(0.32 + wC * 0.22 + wR * 0.16, now, 0.2);
+    this.windGain.gain.setTargetAtTime(wS * 0.46 + wC * 0.06, now, 0.2);
+  }
+
+  updateTrainProximity(distToCam, dt) {
+    if (!this.ctx || !this.enabled) return;
+    const prox = clamp(1.0 - distToCam / 26.0, 0, 1);
+    const now = this.ctx.currentTime;
+    this.trainGain.gain.setTargetAtTime(prox * prox * 0.12, now, 0.12);
+    this.trainOsc.frequency.setTargetAtTime(98 + prox * 24, now, 0.15);
+
+    // Occasional distant pentatonic night chime in Clear weather
+    if (weatherWeights.clear > 0.65) {
+      this.chimeTimer -= dt;
+      if (this.chimeTimer <= 0) {
+        this.chimeTimer = 4.5 + Math.random() * 6.0;
+        const notes = [523.25, 587.33, 659.25, 783.99, 880.0]; // C D E G A
+        const freq = notes[Math.floor(Math.random() * notes.length)];
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.032, now + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+        osc.connect(g).connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 2.3);
+      }
+    }
+  }
+
+  playClick() {
+    if (!this.ctx || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.06);
+    g.gain.setValueAtTime(0.05, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    osc.connect(g).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+}
+const soundEngine = new SoundEngine();
+
+/* ============================================================================
+   17. UI EVENT BINDINGS
+============================================================================ */
+document.getElementById('btn-clear').addEventListener('click', () => setWeather('clear'));
+document.getElementById('btn-rain').addEventListener('click', () => setWeather('rain'));
+document.getElementById('btn-snow').addEventListener('click', () => setWeather('snow'));
+
+btnTour.addEventListener('click', () => {
+  if (tourActive) stopTour();
+  else startTour();
+});
+
+document.getElementById('btn-reset').addEventListener('click', triggerResetView);
+
+const btnSound = document.getElementById('btn-sound');
+const soundIconOff = document.getElementById('sound-icon-off');
+const soundIconOn = document.getElementById('sound-icon-on');
+btnSound.addEventListener('click', () => {
+  const on = soundEngine.toggle();
+  btnSound.classList.toggle('sound-on', on);
+  soundIconOff.style.display = on ? 'none' : 'block';
+  soundIconOn.style.display = on ? 'block' : 'none';
+});
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+});
+
+/* ============================================================================
+   18. MAIN ANIMATION LOOP
+============================================================================ */
+let trainU = 0.02;
+const tmpPt = new THREE.Vector3();
+const tmpNext = new THREE.Vector3();
+const tmpAhead = new THREE.Vector3();
+const tmpPosA = new THREE.Vector3();
+const tmpPosB = new THREE.Vector3();
+const tmpLook = new THREE.Vector3();
+
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getElapsedTime();
+
+  // 1. Weather transition & shaders
+  updateWeatherBlending(dt, elapsed);
+
+  // 2. Articulated 4-car Monorail Train motion along spline
+  trainU = (trainU + dt * 0.026) % 1.0;
+  for (let i = 0; i < TRAIN_CAR_COUNT; i++) {
+    const u = (trainU - i * TRAIN_CAR_SPACING + 1.0) % 1.0;
+    const uAhead = (u + 0.004) % 1.0;
+    monorailCurve.getPointAt(u, tmpPt);
+    monorailCurve.getPointAt(uAhead, tmpAhead);
+    trainCars[i].position.copy(tmpPt);
+    trainCars[i].lookAt(tmpAhead);
+    if (i === 0) {
+      trainLight.position.set(tmpPt.x, tmpPt.y + 0.9, tmpPt.z);
+    }
+  }
+  for (let i = 0; i < trainCouplers.length; i++) {
+    trainCouplers[i].position.lerpVectors(trainCars[i].position, trainCars[i + 1].position, 0.5);
+    trainCouplers[i].position.y += 0.52;
+    trainCouplers[i].lookAt(trainCars[i].position.x, trainCars[i].position.y + 0.52, trainCars[i].position.z);
+  }
+  soundEngine.updateTrainProximity(camera.position.distanceTo(trainCars[0].position), dt);
+
+  // 3. Gentle swaying lanterns & soft living city-light flicker
+  const windBoost = 1.0 + weatherWeights.rain * 0.55 + weatherWeights.snow * 0.35;
+  for (let i = 0; i < swayingLanterns.length; i++) {
+    const l = swayingLanterns[i];
+    l.pivot.rotation.z = Math.sin(elapsed * l.speed + l.phase) * l.amp * windBoost;
+    l.pivot.rotation.x = Math.cos(elapsed * l.speed * 0.78 + l.phase) * l.amp * 0.65 * windBoost;
+  }
+  for (let i = 0; i < cityLights.length; i++) {
+    const cl = cityLights[i];
+    cl.light.intensity = cl.baseIntensity * (0.95 + Math.sin(elapsed * 2.4 + cl.phase) * 0.05);
+  }
+
+  // 4. Bobbing sampan boats on the river
+  for (let i = 0; i < riverBoats.length; i++) {
+    const b = riverBoats[i];
+    b.group.position.y = b.baseY + Math.sin(elapsed * 1.8 + b.phase) * 0.045;
+    b.group.rotation.z = Math.sin(elapsed * 1.4 + b.phase) * 0.045;
+    b.group.rotation.x = Math.cos(elapsed * 1.2 + b.phase) * 0.03;
+  }
+
+  // 5. Miniature umbrella pedestrians strolling Lantern Street & Central Stairs
+  for (let i = 0; i < pedestrians.length; i++) {
+    const p = pedestrians[i];
+    p.t += p.dir * p.speed * dt;
+    if (p.t > 0.98) { p.t = 0.98; p.dir = -1; }
+    if (p.t < 0.02) { p.t = 0.02; p.dir = 1; }
+    p.curve.getPointAt(p.t, tmpPt);
+    p.curve.getPointAt(clamp(p.t + p.dir * 0.015, 0, 1), tmpNext);
+    p.group.position.copy(tmpPt);
+    p.group.position.y += Math.abs(Math.sin(elapsed * 8.5 + i)) * 0.025;
+    p.group.lookAt(tmpNext.x, tmpPt.y, tmpNext.z);
+  }
+
+  // 6. Rain streaks & splash ripple rings update
+  if (rainLines.visible) {
+    const arr = rainGeo.attributes.position.array;
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const idx = i * 6;
+      const spd = rainSpeeds[i] * dt;
+      arr[idx] -= spd * 0.12;
+      arr[idx + 1] -= spd;
+      arr[idx + 2] += spd * 0.05;
+      arr[idx + 3] -= spd * 0.12;
+      arr[idx + 4] -= spd;
+      arr[idx + 5] += spd * 0.05;
+      if (arr[idx + 4] < 0.4) {
+        const rx = randRange(-22, 22);
+        const ry = 25 + rand() * 5;
+        const rz = randRange(-20, 20);
+        const len = 0.42 + rand() * 0.42;
+        arr[idx] = rx; arr[idx + 1] = ry; arr[idx + 2] = rz;
+        arr[idx + 3] = rx - 0.16 * len; arr[idx + 4] = ry - len; arr[idx + 5] = rz + 0.05 * len;
+      }
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+
+    // Expanding rain splash rings on river & wet lantern street
+    for (let i = 0; i < RIPPLE_COUNT; i++) {
+      const r = rippleData[i];
+      r.age += dt * r.speed;
+      if (r.age >= 1.0) {
+        r.age = 0;
+        const onRiver = i < 72;
+        r.x = onRiver ? randRange(-16.8, 16.8) : randRange(-12.8, 12.8);
+        r.z = onRiver ? randRange(7.8, 15.2) : randRange(2.2, 5.1);
+      }
+      const sc = 0.25 + r.age * r.maxScale;
+      const fade = Math.sin(r.age * Math.PI);
+      dummyObj.position.set(r.x, r.y, r.z);
+      dummyObj.scale.set(sc * fade, 1, sc * fade);
+      dummyObj.updateMatrix();
+      rippleMesh.setMatrixAt(i, dummyObj.matrix);
+    }
+    rippleMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // 7. Swirling Snowflakes update
+  if (snowPoints.visible) {
+    const arr = snowGeo.attributes.position.array;
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      const idx = i * 3;
+      arr[idx] += (snowVel[idx] + Math.sin(elapsed * 0.8 + i) * 0.42) * dt;
+      arr[idx + 1] += snowVel[idx + 1] * dt;
+      arr[idx + 2] += (snowVel[idx + 2] + Math.cos(elapsed * 0.65 + i) * 0.35) * dt;
+      if (arr[idx + 1] < 0.5) {
+        arr[idx] = randRange(-22, 22);
+        arr[idx + 1] = 25 + rand() * 4;
+        arr[idx + 2] = randRange(-19, 19);
+      }
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+  }
+
+  // 8. Clear-night fireflies gentle drift
+  if (weatherWeights.clear > 0.05) {
+    const arr = ffGeo.attributes.position.array;
+    for (let i = 0; i < FIREFLY_COUNT; i++) {
+      const b = ffBase[i];
+      arr[i * 3] = b.x + Math.sin(elapsed * 0.9 + b.phase) * 0.5;
+      arr[i * 3 + 1] = b.y + Math.sin(elapsed * 1.4 + b.phase * 1.7) * 0.35;
+      arr[i * 3 + 2] = b.z + Math.cos(elapsed * 0.8 + b.phase) * 0.5;
+    }
+    ffGeo.attributes.position.needsUpdate = true;
+  }
+
+  // 9. Camera Control: 30s Auto-Tour OR Reset Lerp OR OrbitControls
+  if (tourActive) {
+    tourElapsed += dt;
+    const rawU = clamp(tourElapsed / TOUR_DURATION, 0, 1);
+    // Gentle ease-in/out at very start and end for silky cinema motion
+    const u = rawU < 0.06
+      ? smoothstep(0, 0.06, rawU) * 0.06
+      : (rawU > 0.94 ? 0.94 + smoothstep(0.94, 1.0, rawU) * 0.06 : rawU);
+
+    tourPosCurve.getPoint(u, tmpPosA);
+    tourLookCurve.getPoint(u, tmpLook);
+
+    // Smooth blend from user's pre-tour camera position during first 1.2s
+    if (tourElapsed < 1.2) {
+      const b = smoothstep(0, 1.2, tourElapsed);
+      camera.position.lerpVectors(tourStartPos, tmpPosA, b);
+      tmpPosB.lerpVectors(tourStartTarget, tmpLook, b);
+      camera.lookAt(tmpPosB);
+      controls.target.copy(tmpPosB);
+    } else {
+      camera.position.copy(tmpPosA);
+      camera.lookAt(tmpLook);
+      controls.target.copy(tmpLook);
+    }
+
+    // Update tour HUD progress
+    const sec = Math.min(30, Math.floor(tourElapsed));
+    tourTimerEl.textContent = `00:${String(sec).padStart(2, '0')} / 00:30`;
+    tourBarFill.style.width = `${(rawU * 100).toFixed(1)}%`;
+    tourPhaseEl.textContent = getTourPhaseName(rawU);
+
+    if (tourElapsed >= TOUR_DURATION) {
+      stopTour();
+    }
+  } else if (resetLerp > 0) {
+    resetLerp = Math.min(1, resetLerp + dt * 1.35);
+    const e = smoothstep(0, 1, resetLerp);
+    camera.position.lerpVectors(resetFromPos, HERO_POS, e);
+    controls.target.lerpVectors(resetFromTarget, HERO_TARGET, e);
+    controls.update();
+    if (resetLerp >= 1) resetLerp = 0;
+  } else {
+    controls.update();
+  }
+
+  composer.render();
+}
+
+// Hide loader smoothly once first frame renders
+requestAnimationFrame(() => {
+  animate();
+  setTimeout(() => {
+    document.getElementById('loader').classList.add('hidden');
+  }, 350);
+});
+</script>
+</body>
+</html>

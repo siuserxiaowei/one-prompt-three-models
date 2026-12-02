@@ -1,0 +1,2239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>手揉面团 · Dough Physics</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #cbb08c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      touch-action: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #stage.grabbing {
+      cursor: grabbing;
+    }
+
+    #stage.pushing {
+      cursor: pointer;
+    }
+
+    .hint {
+      position: fixed;
+      top: max(18px, env(safe-area-inset-top, 18px));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(74, 52, 33, 0.24);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: rgba(255, 249, 240, 0.92);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 4px 18px rgba(58, 38, 20, 0.12);
+      border: 1px solid rgba(255, 248, 238, 0.2);
+      transition: opacity 0.9s ease, transform 0.9s ease;
+      z-index: 10;
+    }
+
+    .hint.faded {
+      opacity: 0;
+      transform: translateX(-50%) translateY(-8px);
+    }
+
+    .hud {
+      position: fixed;
+      bottom: max(20px, env(safe-area-inset-bottom, 20px));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: rgba(68, 46, 28, 0.26);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 248, 238, 0.24);
+      box-shadow: 0 8px 24px rgba(52, 33, 16, 0.16);
+      z-index: 10;
+    }
+
+    .hud-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      color: rgba(255, 249, 240, 0.94);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .hud-badge.pop {
+      transform: scale(1.14);
+    }
+
+    .hud-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f8ecd7;
+      box-shadow: 0 0 6px rgba(255, 244, 224, 0.6);
+    }
+
+    .hud-sep {
+      width: 1px;
+      height: 16px;
+      background: rgba(255, 247, 235, 0.22);
+    }
+
+    .hud-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: rgba(255, 249, 240, 0.92);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.18s ease, transform 0.14s ease, opacity 0.18s ease;
+    }
+
+    .hud-btn:hover {
+      background: rgba(255, 248, 236, 0.16);
+    }
+
+    .hud-btn:active {
+      transform: scale(0.95);
+    }
+
+    .hud-btn.muted {
+      opacity: 0.56;
+    }
+
+    .hud-btn svg {
+      width: 14px;
+      height: 14px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    @media (max-width: 520px) {
+      .hint {
+        font-size: 12px;
+        padding: 7px 14px;
+      }
+      .hud-btn, .hud-badge {
+        font-size: 12px;
+        padding: 5px 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <div class="hint" id="hint">按住捏扁 · 拉长扯断 · 甩出去 · 揉回一团</div>
+
+  <div class="hud" id="hud">
+    <div class="hud-badge" id="blobBadge">
+      <span class="hud-dot"></span>
+      <span id="blobText">1 团面团</span>
+    </div>
+    <span class="hud-sep"></span>
+    <button class="hud-btn" id="resetBtn" type="button" title="重新揉成一团">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      <span>复原</span>
+    </button>
+    <button class="hud-btn" id="soundBtn" type="button" title="开关揉面音效">
+      <svg id="soundIconOn" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>
+      <svg id="soundIconOff" viewBox="0 0 24 24" style="display:none"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+      <span id="soundLabel">音效</span>
+    </button>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. PROCEDURAL TACTILE AUDIO ENGINE (Web Audio API, zero external files)
+      // =========================================================================
+      class DoughAudio {
+        constructor() {
+          this.ctx = null;
+          this.noiseBuf = null;
+          this.muted = false;
+          this.lastThump = 0;
+          this.lastSquish = 0;
+          this.lastTear = 0;
+          this.lastMerge = 0;
+        }
+
+        unlock() {
+          if (this.muted) return;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            this.ctx = new AC();
+            // Create 1.5s warm brown-ish noise buffer
+            const len = Math.floor(this.ctx.sampleRate * 1.5);
+            this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = this.noiseBuf.getChannelData(0);
+            let last = 0;
+            for (let i = 0; i < len; i++) {
+              const white = Math.random() * 2 - 1;
+              last = (last + 0.08 * white) / 1.08;
+              data[i] = last * 3.2;
+            }
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        setMuted(m) {
+          this.muted = m;
+        }
+
+        playThump(intensity = 0.5) {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastThump < 0.085) return;
+          this.lastThump = now;
+          const gainAmt = Math.min(0.24, Math.max(0.025, intensity * 0.22));
+
+          // Muffled soft dough thud (low sine pitch drop)
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(98 + intensity * 36, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + 0.11);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(gainAmt, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.14);
+
+          // Soft flour-board slap puff
+          if (this.noiseBuf) {
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuf;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(340 + intensity * 260, now);
+            const ng = this.ctx.createGain();
+            ng.gain.setValueAtTime(0.001, now);
+            ng.gain.linearRampToValueAtTime(gainAmt * 0.55, now + 0.01);
+            ng.gain.exponentialRampToValueAtTime(0.0008, now + 0.09);
+            src.connect(filter).connect(ng).connect(this.ctx.destination);
+            src.start(now, Math.random() * 0.8, 0.1);
+          }
+        }
+
+        playSquish(intensity = 0.3) {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running' || !this.noiseBuf) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastSquish < 0.16) return;
+          this.lastSquish = now;
+          const g = Math.min(0.065, Math.max(0.012, intensity * 0.055));
+
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuf;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(260 + Math.random() * 140, now);
+          filter.Q.value = 2.0;
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.0008, now);
+          gain.gain.linearRampToValueAtTime(g, now + 0.035);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+
+          src.connect(filter).connect(gain).connect(this.ctx.destination);
+          src.start(now, Math.random() * 0.9, 0.16);
+        }
+
+        playTear() {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastTear < 0.16) return;
+          this.lastTear = now;
+
+          // Soft viscoelastic snap-plop
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(135, now);
+          osc.frequency.exponentialRampToValueAtTime(245, now + 0.055);
+          osc.frequency.exponentialRampToValueAtTime(125, now + 0.105);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.09, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 520;
+          osc.connect(lp).connect(gain).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+
+          if (this.noiseBuf) {
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuf;
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(620, now);
+            bp.frequency.exponentialRampToValueAtTime(280, now + 0.08);
+            bp.Q.value = 1.6;
+            const ng = this.ctx.createGain();
+            ng.gain.setValueAtTime(0.001, now);
+            ng.gain.linearRampToValueAtTime(0.085, now + 0.008);
+            ng.gain.exponentialRampToValueAtTime(0.0008, now + 0.09);
+            src.connect(bp).connect(ng).connect(this.ctx.destination);
+            src.start(now, Math.random() * 0.8, 0.1);
+          }
+        }
+
+        playMerge() {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastMerge < 0.2) return;
+          this.lastMerge = now;
+
+          // Cozy warm low-mid smoosh
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(175, now);
+          osc.frequency.exponentialRampToValueAtTime(98, now + 0.14);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.095, now + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        }
+      }
+
+      // =========================================================================
+      // 2. VISCOELASTIC SOFT-BODY DOUGH PHYSICS ENGINE
+      // =========================================================================
+      class DoughPhysics {
+        constructor(width, height, audio) {
+          this.width = width;
+          this.height = height;
+          this.audio = audio;
+
+          this.N = 0;
+          this.d0 = 18;
+          this.pad = 20;
+
+          // SoA particle arrays for speed & cache locality
+          this.x = new Float32Array(256);
+          this.y = new Float32Array(256);
+          this.px = new Float32Array(256);
+          this.py = new Float32Array(256);
+          this.vx = new Float32Array(256);
+          this.vy = new Float32Array(256);
+          this.h = new Float32Array(256);        // 2.5D thickness (1.0 normal, ~0.40 pressed flat)
+          this.dome = new Float32Array(256);     // smooth interior-to-edge 3D dome profile 0.25..1.0
+          this.strain = new Float32Array(256);   // visual gluten tension 0..1
+          this.flour = new Float32Array(256);    // flour dusting amount 0..1
+          this.bump = new Float32Array(256);     // organic hand-kneaded micro-bump 0..1
+          this.seed = new Float32Array(256);     // stable per-particle grain seed
+          this.angle = new Float32Array(256);    // particle local orientation (rotates with shear)
+          this.blobId = new Int32Array(256);
+          this.bondCount = new Int32Array(256);
+          this.tearTimer = new Float32Array(256);
+          this.grabW = new Float32Array(256);
+          this.anchorW = new Float32Array(256);  // PBD wooden-board static tackiness weight (0..1)
+
+          // Gluten viscoelastic bonds
+          this.bonds = [];
+          this.bondSet = new Set();          // key = min(i,j)*512 + max(i,j)
+          this.pairCooldown = new Map();     // key -> remaining seconds before re-bond allowed
+
+          // Connected component stats
+          this.blobCount = 1;
+          this.prevBlobCount = 1;
+          this.blobSizes = new Int32Array(256);
+          this.blobComX = new Float32Array(256);
+          this.blobComY = new Float32Array(256);
+          this.blobGrabbed = new Uint8Array(256);
+          this.blobMinX = new Float32Array(256);
+          this.blobMaxX = new Float32Array(256);
+          this.blobMinY = new Float32Array(256);
+          this.blobMaxY = new Float32Array(256);
+
+          // Spatial hash
+          this.cellSize = 48;
+          this.grid = new Map();
+
+          // Active pointers (mouse & multi-touch)
+          this.pointers = new Map();
+
+          // Visual flour dust motes
+          this.dust = [];
+          this.maxDust = 180;
+
+          // Callbacks
+          this.onBlobCountChange = null;
+
+          // Scratch arrays
+          this._neighAvgVx = new Float32Array(256);
+          this._neighAvgVy = new Float32Array(256);
+          this._neighCnt = new Float32Array(256);
+          this._neighAvgX = new Float32Array(256);
+          this._neighAvgY = new Float32Array(256);
+          this._domeTmp = new Float32Array(256);
+          this._ufParent = new Int32Array(256);
+
+          this.initDough();
+        }
+
+        computeScale() {
+          const minDim = Math.min(this.width, this.height);
+          this.d0 = Math.max(13.5, Math.min(20.5, minDim * 0.0235));
+          this.pad = this.d0 * 1.15;
+          this.cellSize = this.d0 * 2.8;
+        }
+
+        initDough() {
+          this.computeScale();
+          const cx = this.width * 0.5;
+          const cy = this.height * 0.5;
+          const d0 = this.d0;
+
+          // Generate organic plump disk of ~190 particles on jittered hex lattice
+          const pts = [];
+          const maxRing = 7.4;
+          const rowH = d0 * 0.8660254;
+          const maxR = d0 * maxRing;
+
+          for (let row = -9; row <= 9; row++) {
+            for (let col = -9; col <= 9; col++) {
+              const ox = (col + (row & 1 ? 0.5 : 0)) * d0;
+              const oy = row * rowH;
+              const r = Math.hypot(ox, oy);
+              // Gentle organic asymmetry so it looks hand-shaped, not machine-stamped
+              const ang = Math.atan2(oy, ox);
+              const organicEdge = maxR * (1.0 + 0.035 * Math.sin(ang * 3 + 0.5) + 0.025 * Math.cos(ang * 2 - 0.8));
+              if (r <= organicEdge) {
+                const jitter = r < d0 * 0.5 ? 0.03 : 0.11;
+                const jx = (Math.random() - 0.5) * d0 * jitter;
+                const jy = (Math.random() - 0.5) * d0 * jitter;
+                pts.push({ x: cx + ox + jx, y: cy + oy + jy, rNorm: r / maxR, ox, oy });
+              }
+            }
+          }
+
+          this.N = Math.min(pts.length, 240);
+          for (let i = 0; i < this.N; i++) {
+            const p = pts[i];
+            this.x[i] = p.x;
+            this.y[i] = p.y;
+            this.px[i] = p.x;
+            this.py[i] = p.y;
+            this.vx[i] = 0;
+            this.vy[i] = 0;
+            this.h[i] = 1.0;
+            this.dome[i] = 1.0 - p.rNorm * 0.65;
+            this.strain[i] = 0;
+            // Soft flour dusting concentrated lightly near top-center & organic patches
+            const patch = 0.5 + 0.5 * Math.sin(p.ox * 0.028 + 1.1) * Math.cos(p.oy * 0.031 - 0.4);
+            this.flour[i] = Math.min(1.0, Math.max(0.0, (1.0 - p.rNorm * 0.65) * 0.55 + patch * 0.42 + (Math.random() - 0.5) * 0.14));
+            this.bump[i] = 0.5 + (Math.random() - 0.5) * 0.55;
+            this.seed[i] = Math.random();
+            this.angle[i] = Math.random() * Math.PI * 2;
+            this.blobId[i] = 0;
+            this.bondCount[i] = 0;
+            this.tearTimer[i] = 0;
+            this.grabW[i] = 0;
+          }
+
+          this.bonds.length = 0;
+          this.bondSet.clear();
+          this.pairCooldown.clear();
+          this.pointers.clear();
+
+          // Build initial gluten bond network
+          const initDist = d0 * 1.32;
+          for (let i = 0; i < this.N; i++) {
+            for (let j = i + 1; j < this.N; j++) {
+              const dist = Math.hypot(this.x[j] - this.x[i], this.y[j] - this.y[i]);
+              if (dist <= initDist) {
+                this.addBond(i, j, Math.max(d0 * 0.88, Math.min(d0 * 1.25, dist)));
+              }
+            }
+          }
+
+          this.updateComponents();
+          this.updateDome();
+          this.prevBlobCount = this.blobCount;
+          if (this.onBlobCountChange) this.onBlobCountChange(this.blobCount, false);
+
+          // Gentle welcome puff of flour dust
+          this.spawnDust(cx, cy, 18, 45);
+        }
+
+        resize(newW, newH) {
+          if (newW < 10 || newH < 10) return;
+          const oldW = this.width;
+          const oldH = this.height;
+          const oldD0 = this.d0;
+          this.width = newW;
+          this.height = newH;
+          this.computeScale();
+          const scale = this.d0 / oldD0;
+
+          // Keep dough centered proportionally when window resizes
+          for (let i = 0; i < this.N; i++) {
+            const dx = (this.x[i] - oldW * 0.5) * scale;
+            const dy = (this.y[i] - oldH * 0.5) * scale;
+            this.x[i] = Math.max(this.pad, Math.min(newW - this.pad, newW * 0.5 + dx));
+            this.y[i] = Math.max(this.pad, Math.min(newH - this.pad, newH * 0.5 + dy));
+            this.px[i] = this.x[i];
+            this.py[i] = this.y[i];
+          }
+          for (let b = 0; b < this.bonds.length; b++) {
+            this.bonds[b].rest *= scale;
+          }
+        }
+
+        pairKey(i, j) {
+          return i < j ? (i << 9) | j : (j << 9) | i;
+        }
+
+        addBond(i, j, rest) {
+          const key = this.pairKey(i, j);
+          if (this.bondSet.has(key)) return false;
+          this.bondSet.add(key);
+          this.bonds.push({ i, j, rest });
+          this.bondCount[i]++;
+          this.bondCount[j]++;
+          return true;
+        }
+
+        spawnDust(x, y, count = 8, speed = 70) {
+          for (let k = 0; k < count; k++) {
+            if (this.dust.length >= this.maxDust) {
+              this.dust.shift();
+            }
+            const a = Math.random() * Math.PI * 2;
+            const sp = (0.25 + Math.random() * 0.75) * speed;
+            this.dust.push({
+              x: x + (Math.random() - 0.5) * this.d0 * 1.4,
+              y: y + (Math.random() - 0.5) * this.d0 * 1.4,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp,
+              size: 2.0 + Math.random() * 5.0,
+              alpha: 0.28 + Math.random() * 0.34,
+              life: 1.0,
+              decay: 0.28 + Math.random() * 0.38
+            });
+          }
+        }
+
+        // ---- Pointer Input ----
+        pointerDown(id, x, y) {
+          this.audio.unlock();
+          const d0 = this.d0;
+
+          // Find nearest particle
+          let minD = Infinity;
+          let nearestIdx = -1;
+          for (let i = 0; i < this.N; i++) {
+            const d = Math.hypot(this.x[i] - x, this.y[i] - y);
+            if (d < minD) {
+              minD = d;
+              nearestIdx = i;
+            }
+          }
+
+          if (nearestIdx !== -1 && minD < d0 * 1.95) {
+            // Grab / Press on the dough!
+            const bId = this.blobId[nearestIdx];
+            const bSize = Math.max(1, this.blobSizes[bId]);
+            const comX = this.blobComX[bId];
+            const comY = this.blobComY[bId];
+            const approxR = d0 * Math.sqrt(bSize / Math.PI) * 1.08;
+            const distFromCom = Math.hypot(x - comX, y - comY);
+            const edgeFactor = Math.min(1.0, distFromCom / Math.max(d0 * 1.5, approxR));
+
+            // Tight pinch grip near edge (great for stretching & tearing!),
+            // broader palm grip near center (great for pressing flat, carrying, or flinging!)
+            const grabRadius = d0 * (edgeFactor > 0.38 ? 2.65 : 3.55);
+
+            const grabbed = [];
+            for (let i = 0; i < this.N; i++) {
+              if (this.blobId[i] !== bId) continue;
+              const dx = this.x[i] - x;
+              const dy = this.y[i] - y;
+              const dist = Math.hypot(dx, dy);
+              if (dist < grabRadius) {
+                const u = dist / grabRadius;
+                const w = Math.exp(-u * u * 2.1);
+                grabbed.push({ idx: i, ox: dx, oy: dy, w });
+              }
+            }
+
+            // Guarantee at least nearest particles are grabbed
+            if (grabbed.length === 0) {
+              grabbed.push({ idx: nearestIdx, ox: this.x[nearestIdx] - x, oy: this.y[nearestIdx] - y, w: 1.0 });
+            }
+
+            this.pointers.set(id, {
+              mode: 'grab',
+              x, y,
+              startX: x, startY: y,
+              lastX: x, lastY: y,
+              vx: 0, vy: 0,
+              blobId: bId,
+              edgeFactor,
+              grabRadius,
+              grabbed,
+              holdTime: 0,
+              pressAmount: 0,
+              totalMove: 0
+            });
+
+            this.audio.playSquish(0.45);
+            return 'grab';
+          } else {
+            // Started outside dough: smooth pushing/indenting thumb!
+            this.pointers.set(id, {
+              mode: 'push',
+              x, y,
+              startX: x, startY: y,
+              lastX: x, lastY: y,
+              vx: 0, vy: 0,
+              holdTime: 0,
+              totalMove: 0
+            });
+            return 'push';
+          }
+        }
+
+        pointerMove(id, x, y, dtHint = 0.016) {
+          const p = this.pointers.get(id);
+          if (!p) return;
+          const dx = x - p.x;
+          const dy = y - p.y;
+          const stepDist = Math.hypot(dx, dy);
+          p.totalMove += stepDist;
+
+          const dt = Math.max(0.004, Math.min(0.05, dtHint));
+          const instVx = dx / dt;
+          const instVy = dy / dt;
+          // Smooth velocity for satisfying, predictable flings
+          p.vx = p.vx * 0.58 + instVx * 0.42;
+          p.vy = p.vy * 0.58 + instVy * 0.42;
+
+          p.lastX = p.x;
+          p.lastY = p.y;
+          p.x = x;
+          p.y = y;
+        }
+
+        pointerUp(id) {
+          const p = this.pointers.get(id);
+          if (!p) return;
+
+          if (p.mode === 'grab') {
+            const speed = Math.hypot(p.vx, p.vy);
+            // Impart crisp, weighty fling velocity if user swiped/flicked
+            if (speed > 110) {
+              const maxFling = 1450;
+              const clampedSp = Math.min(maxFling, speed * 0.92);
+              const scale = clampedSp / speed;
+              const fvx = p.vx * scale;
+              const fvy = p.vy * scale;
+
+              // Determine primary blob currently held
+              let activeBlob = -1;
+              let bestW = -1;
+              for (let k = 0; k < p.grabbed.length; k++) {
+                const g = p.grabbed[k];
+                if (g.w > bestW) {
+                  bestW = g.w;
+                  activeBlob = this.blobId[g.idx];
+                }
+              }
+
+              // Apply strong fling to grabbed region, and smoothly carry the rest of the same blob
+              // (more uniform when fast flick or center grab, slightly whippy when edge grab!)
+              const carryFactor = p.edgeFactor < 0.42 ? 0.78 : (speed > 420 ? 0.62 : 0.36);
+              for (let i = 0; i < this.N; i++) {
+                if (this.blobId[i] === activeBlob) {
+                  this.vx[i] = this.vx[i] * (1 - carryFactor * 0.5) + fvx * carryFactor;
+                  this.vy[i] = this.vy[i] * (1 - carryFactor * 0.5) + fvy * carryFactor;
+                }
+              }
+              for (let k = 0; k < p.grabbed.length; k++) {
+                const g = p.grabbed[k];
+                if (this.blobId[g.idx] === activeBlob) {
+                  const blend = Math.min(1.0, g.w * 1.15);
+                  this.vx[g.idx] = this.vx[g.idx] * (1 - blend) + fvx * blend;
+                  this.vy[g.idx] = this.vy[g.idx] * (1 - blend) + fvy * blend;
+                }
+              }
+            }
+          }
+
+          this.pointers.delete(id);
+        }
+
+        // ---- Spatial Hash ----
+        rebuildGrid() {
+          this.grid.clear();
+          const inv = 1.0 / this.cellSize;
+          for (let i = 0; i < this.N; i++) {
+            const cx = Math.floor(this.x[i] * inv);
+            const cy = Math.floor(this.y[i] * inv);
+            const key = (cx + 1024) * 2048 + (cy + 1024);
+            let bucket = this.grid.get(key);
+            if (!bucket) {
+              bucket = [];
+              this.grid.set(key, bucket);
+            }
+            bucket.push(i);
+          }
+        }
+
+        // ---- Connected Components (Union-Find) ----
+        updateComponents() {
+          const N = this.N;
+          const parent = this._ufParent;
+          for (let i = 0; i < N; i++) parent[i] = i;
+
+          const find = (a) => {
+            while (parent[a] !== a) {
+              parent[a] = parent[parent[a]];
+              a = parent[a];
+            }
+            return a;
+          };
+
+          for (let b = 0; b < this.bonds.length; b++) {
+            const bond = this.bonds[b];
+            const ra = find(bond.i);
+            const rb = find(bond.j);
+            if (ra !== rb) parent[rb] = ra;
+          }
+
+          // Relabel roots densely 0..blobCount-1
+          const rootMap = new Int32Array(N);
+          rootMap.fill(-1);
+          let count = 0;
+
+          for (let i = 0; i < N; i++) {
+            const r = find(i);
+            if (rootMap[r] === -1) {
+              rootMap[r] = count;
+              this.blobSizes[count] = 0;
+              this.blobComX[count] = 0;
+              this.blobComY[count] = 0;
+              this.blobGrabbed[count] = 0;
+              this.blobMinX[count] = 1e9;
+              this.blobMaxX[count] = -1e9;
+              this.blobMinY[count] = 1e9;
+              this.blobMaxY[count] = -1e9;
+              count++;
+            }
+            const id = rootMap[r];
+            this.blobId[i] = id;
+            this.blobSizes[id]++;
+            this.blobComX[id] += this.x[i];
+            this.blobComY[id] += this.y[i];
+            if (this.x[i] < this.blobMinX[id]) this.blobMinX[id] = this.x[i];
+            if (this.x[i] > this.blobMaxX[id]) this.blobMaxX[id] = this.x[i];
+            if (this.y[i] < this.blobMinY[id]) this.blobMinY[id] = this.y[i];
+            if (this.y[i] > this.blobMaxY[id]) this.blobMaxY[id] = this.y[i];
+          }
+
+          for (let id = 0; id < count; id++) {
+            const inv = 1.0 / Math.max(1, this.blobSizes[id]);
+            this.blobComX[id] *= inv;
+            this.blobComY[id] *= inv;
+          }
+
+          // Count "meaningful" dough blobs (>= 6 particles) for UI & audio
+          let visibleCount = 0;
+          for (let id = 0; id < count; id++) {
+            if (this.blobSizes[id] >= 6) visibleCount++;
+          }
+          this.blobCount = Math.max(1, visibleCount);
+          this._totalComponents = count;
+        }
+
+        // Smooth 3D pillow dome height via fast graph diffusion from boundary inward
+        updateDome() {
+          const N = this.N;
+          const dome = this.dome;
+          const tmp = this._domeTmp;
+          const cnt = this._neighCnt;
+
+          for (let i = 0; i < N; i++) {
+            dome[i] = this.bondCount[i] <= 4 ? 0.24 : 0.92;
+          }
+
+          for (let pass = 0; pass < 10; pass++) {
+            tmp.fill(0);
+            cnt.fill(0);
+            for (let b = 0; b < this.bonds.length; b++) {
+              const bond = this.bonds[b];
+              const i = bond.i;
+              const j = bond.j;
+              tmp[i] += dome[j];
+              cnt[i] += 1;
+              tmp[j] += dome[i];
+              cnt[j] += 1;
+            }
+            for (let i = 0; i < N; i++) {
+              if (this.bondCount[i] <= 4) {
+                dome[i] = 0.24 + (cnt[i] > 0 ? (tmp[i] / cnt[i]) * 0.22 : 0);
+              } else if (cnt[i] > 0) {
+                dome[i] = Math.min(1.04, (tmp[i] / cnt[i]) * 0.86 + 0.21);
+              }
+            }
+          }
+        }
+
+        // ---- Main Physics Step ----
+        step(rawDt) {
+          const dt = Math.min(0.032, Math.max(0.004, rawDt));
+          const substeps = 6;
+          const dtSub = dt / substeps;
+          const N = this.N;
+          const d0 = this.d0;
+
+          // Update timers
+          for (let i = 0; i < N; i++) {
+            if (this.tearTimer[i] > 0) this.tearTimer[i] = Math.max(0, this.tearTimer[i] - dt);
+            this.grabW[i] = 0;
+            this.anchorW[i] = 0;
+            this.strain[i] *= 0.86;
+          }
+          for (const [k, t] of this.pairCooldown) {
+            if (t <= dt) this.pairCooldown.delete(k);
+            else this.pairCooldown.set(k, t - dt);
+          }
+
+          // Update pointer hold/press state & mark grabbed blobs
+          this.blobGrabbed.fill(0);
+          for (const p of this.pointers.values()) {
+            p.holdTime += dt;
+            // Decay pointer velocity when user stops moving cursor before releasing
+            p.vx *= Math.pow(0.08, dt);
+            p.vy *= Math.pow(0.08, dt);
+
+            if (p.mode === 'grab') {
+              const pSpeed = Math.hypot(p.vx, p.vy);
+              // Holding still or pressing gently increases palm-squish depression ("按住捏扁")
+              const wantPress = pSpeed < 220 ? 1.0 : Math.max(0.0, 1.0 - (pSpeed - 220) / 380);
+              p.pressAmount += (wantPress - p.pressAmount) * Math.min(1.0, dt * 7.5);
+
+              // Identify primary blob still attached to pointer; release particles that tore off!
+              let primaryBlob = -1;
+              let minD = Infinity;
+              for (let k = 0; k < p.grabbed.length; k++) {
+                const g = p.grabbed[k];
+                const d = Math.hypot(this.x[g.idx] - p.x, this.y[g.idx] - p.y);
+                if (d < minD) {
+                  minD = d;
+                  primaryBlob = this.blobId[g.idx];
+                }
+              }
+              p.blobId = primaryBlob;
+              if (primaryBlob >= 0) this.blobGrabbed[primaryBlob] = 1;
+
+              // Filter out particles that belong to a torn-off other blob or drifted way too far
+              if (p.grabbed.length > 1) {
+                for (let k = p.grabbed.length - 1; k >= 0; k--) {
+                  const g = p.grabbed[k];
+                  if (this.blobId[g.idx] !== primaryBlob) {
+                    p.grabbed.splice(k, 1);
+                  }
+                }
+              }
+
+              for (let k = 0; k < p.grabbed.length; k++) {
+                const g = p.grabbed[k];
+                if (g.w > this.grabW[g.idx]) this.grabW[g.idx] = g.w;
+              }
+            }
+          }
+
+          // Update 2.5D thickness (h): press-flatten under pointer, slowly recover when released
+          for (let i = 0; i < N; i++) {
+            // Natural slow elastic recovery of thickness ("松手后会慢慢回弹")
+            this.h[i] += (1.0 - this.h[i]) * Math.min(1.0, 0.92 * dt);
+          }
+
+          for (const p of this.pointers.values()) {
+            if (p.mode === 'grab' && p.pressAmount > 0.02) {
+              // Downward palm/thumb press flattens dough around pointer!
+              const pressR = d0 * (p.edgeFactor < 0.42 ? 3.9 : 2.9);
+              const invR2 = 1.0 / (pressR * pressR);
+              for (let i = 0; i < N; i++) {
+                const dx = this.x[i] - p.x;
+                const dy = this.y[i] - p.y;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < pressR * pressR * 2.2) {
+                  const falloff = Math.exp(-d2 * invR2 * 1.45);
+                  const targetH = 1.0 - 0.56 * p.pressAmount * falloff;
+                  if (targetH < this.h[i]) {
+                    this.h[i] += (targetH - this.h[i]) * Math.min(1.0, dt * 11.5);
+                  }
+                }
+              }
+            }
+          }
+
+          // Compute PBD wooden-board static tackiness weight per particle:
+          // When pulling steadily from one side of a blob, the opposite side clings gently to the board
+          // (just like real bread dough on a lightly floured wooden counter!) so one hand can effortlessly
+          // stretch & tear the dough — while grabbing near center, flicking fast, or dragging toward
+          // another blob lets the whole piece glide freely!
+          for (const p of this.pointers.values()) {
+            if (p.mode !== 'grab' || p.blobId < 0) continue;
+            const bId = p.blobId;
+            if (this.blobSizes[bId] < 18) continue; // small scraps glide easily instead of shredding
+            const pSpeed = Math.hypot(p.vx, p.vy);
+            // Active when pulling off-center (edgeFactor > 0.22) and not flicking super fast
+            const edgeWeight = Math.min(1.0, Math.max(0.0, (p.edgeFactor - 0.16) / 0.50));
+            const slowWeight = 1.0 / (1.0 + Math.pow(pSpeed / 680, 2));
+            // Reduce tackiness when dragging a blob toward another blob so merging back together is effortless!
+            let movingTowardOther = 0;
+            if (this._totalComponents > 1 && pSpeed > 25) {
+              for (let ob = 0; ob < this._totalComponents; ob++) {
+                if (ob === bId || this.blobSizes[ob] < 6) continue;
+                const tox = this.blobComX[ob] - this.blobComX[bId];
+                const toy = this.blobComY[ob] - this.blobComY[bId];
+                const dot = (tox * p.vx + toy * p.vy) / (Math.hypot(tox, toy) * pSpeed + 1e-4);
+                if (dot > 0.30) movingTowardOther = Math.max(movingTowardOther, dot);
+              }
+            }
+            const baseTack = edgeWeight * slowWeight * (1.0 - movingTowardOther * 0.92);
+            if (baseTack <= 0.02) continue;
+
+            // Anchor the opposite side of the blob relative to the pull vector from blob COM
+            const pullDx = p.x - this.blobComX[bId];
+            const pullDy = p.y - this.blobComY[bId];
+            const pullLen = Math.hypot(pullDx, pullDy) + 1e-4;
+            const ux = pullDx / pullLen;
+            const uy = pullDy / pullLen;
+            const eqR = d0 * Math.sqrt(this.blobSizes[bId] / Math.PI);
+
+            for (let i = 0; i < N; i++) {
+              if (this.blobId[i] !== bId || this.grabW[i] > 0.12) continue;
+              // Projection along pull direction: negative means far/opposite side of the dough!
+              const proj = ((this.x[i] - this.blobComX[bId]) * ux + (this.y[i] - this.blobComY[bId]) * uy) / Math.max(d0, eqR);
+              const farSide = Math.min(1.0, Math.max(0.0, (0.28 - proj) / 1.15));
+              const w = baseTack * farSide * 0.86;
+              if (w > this.anchorW[i]) this.anchorW[i] = w;
+            }
+          }
+
+          // Rebuild spatial hash once per frame (particles move < d0/2 per frame)
+          this.rebuildGrid();
+
+          // ---- SUBSTEPS ----
+          let tearHappened = false;
+          let wallImpactMax = 0;
+
+          for (let s = 0; s < substeps; s++) {
+            // 1. Predict positions + board friction + slow per-blob rounding
+            for (let i = 0; i < N; i++) {
+              this.px[i] = this.x[i];
+              this.py[i] = this.y[i];
+
+              let vx = this.vx[i];
+              let vy = this.vy[i];
+              const bId = this.blobId[i];
+              const isBlobGrabbed = this.blobGrabbed[bId] === 1;
+
+              // Gentle flour-slide viscous drag + subtle settling friction at very low speed
+              const speed = Math.hypot(vx, vy);
+              let drag = 1.6;
+              if (!isBlobGrabbed) {
+                drag += 1.35 / (1.0 + (speed / 35) * (speed / 35));
+              } else if (this.anchorW[i] > 0.01) {
+                drag += this.anchorW[i] * 18.0;
+              }
+
+              const damp = Math.max(0.0, 1.0 - drag * dtSub);
+              vx *= damp;
+              vy *= damp;
+
+              // Slow viscoelastic rounding back to a plump pillow when released!
+              if (!isBlobGrabbed && this.blobSizes[bId] >= 6) {
+                const eqR = d0 * Math.sqrt(this.blobSizes[bId] / Math.PI) * 1.06;
+                const dxC = this.x[i] - this.blobComX[bId];
+                const dyC = this.y[i] - this.blobComY[bId];
+                const distC = Math.hypot(dxC, dyC);
+                if (distC > eqR * 0.90) {
+                  // Gently pull stretched ends back toward compact plump roundness
+                  const excess = distC - eqR * 0.90;
+                  const pull = Math.min(360, excess * 3.4);
+                  vx -= (dxC / distC) * pull * dtSub;
+                  vy -= (dyC / distC) * pull * dtSub;
+                }
+              }
+
+              // Sweep tiny orphaned crumbs (< 6 particles) gently back into nearest main blob
+              if (!isBlobGrabbed && this.blobSizes[bId] < 6 && this.tearTimer[i] <= 0) {
+                let bestD = Infinity;
+                let tx = 0, ty = 0;
+                for (let ob = 0; ob < this._totalComponents; ob++) {
+                  if (this.blobSizes[ob] >= 6) {
+                    const d = Math.hypot(this.blobComX[ob] - this.x[i], this.blobComY[ob] - this.y[i]);
+                    if (d < bestD) {
+                      bestD = d;
+                      tx = this.blobComX[ob] - this.x[i];
+                      ty = this.blobComY[ob] - this.y[i];
+                    }
+                  }
+                }
+                if (bestD < Infinity && bestD > 1) {
+                  vx += (tx / bestD) * 420 * dtSub;
+                  vy += (ty / bestD) * 420 * dtSub;
+                }
+              }
+
+              // Clamp extreme speeds for stability
+              const sp = Math.hypot(vx, vy);
+              if (sp > 1800) {
+                vx = (vx / sp) * 1800;
+                vy = (vy / sp) * 1800;
+              }
+
+              this.x[i] += vx * dtSub;
+              this.y[i] += vy * dtSub;
+            }
+
+            // 2. Pointer constraints (Grab pulling & Outside-in thumb pushing)
+            for (const p of this.pointers.values()) {
+              if (p.mode === 'grab') {
+                const stiff = 0.46;
+                for (let k = 0; k < p.grabbed.length; k++) {
+                  const g = p.grabbed[k];
+                  const idx = g.idx;
+                  // Slightly relax offset when pressed flat so particles can spread outward under thumb!
+                  const spread = 1.0 + p.pressAmount * 0.24;
+                  const tx = p.x + g.ox * spread;
+                  const ty = p.y + g.oy * spread;
+                  const factor = g.w * stiff;
+                  this.x[idx] += (tx - this.x[idx]) * factor;
+                  this.y[idx] += (ty - this.y[idx]) * factor;
+                }
+              } else if (p.mode === 'push') {
+                // Smooth cylindrical thumb pushing / squishing from outside
+                const pushR = d0 * 2.55;
+                for (let i = 0; i < N; i++) {
+                  const dx = this.x[i] - p.x;
+                  const dy = this.y[i] - p.y;
+                  const d = Math.hypot(dx, dy);
+                  if (d < pushR && d > 0.001) {
+                    const overlap = pushR - d;
+                    const nx = dx / d;
+                    const ny = dy / d;
+                    this.x[i] += nx * overlap * 0.65;
+                    this.y[i] += ny * overlap * 0.65;
+                    // Also slightly dent thickness at contact edge
+                    this.h[i] = Math.max(0.58, this.h[i] - 0.12 * dtSub * 6);
+                    if (overlap > d0 * 0.35 && s === 0) {
+                      this.audio.playSquish(0.3);
+                    }
+                  }
+                }
+              }
+            }
+
+            // 3. PBD Constraint Solver Iterations (Incompressibility + Soft Viscoelastic Gluten Bonds)
+            const solverIters = 3;
+            const breakLenBase = d0 * 2.52;
+            const invCell = 1.0 / this.cellSize;
+
+            for (let it = 0; it < solverIters; it++) {
+              // 3a. Area-preserving soft repulsion (exact Newton's 3rd Law — zero COM drift!)
+              for (let i = 0; i < N; i++) {
+                const hi = this.h[i];
+                const rScaleI = Math.pow(Math.max(0.42, hi), -0.48);
+                const cx = Math.floor(this.x[i] * invCell);
+                const cy = Math.floor(this.y[i] * invCell);
+
+                for (let ox = -1; ox <= 1; ox++) {
+                  for (let oy = -1; oy <= 1; oy++) {
+                    const bucket = this.grid.get((cx + ox + 1024) * 2048 + (cy + oy + 1024));
+                    if (!bucket) continue;
+                    for (let bi = 0; bi < bucket.length; bi++) {
+                      const j = bucket[bi];
+                      if (j <= i) continue;
+                      const dx = this.x[j] - this.x[i];
+                      const dy = this.y[j] - this.y[i];
+                      const d2 = dx * dx + dy * dy;
+                      const rScaleJ = Math.pow(Math.max(0.42, this.h[j]), -0.48);
+                      const minD = d0 * 0.52 * (rScaleI + rScaleJ);
+                      if (d2 < minD * minD && d2 > 1e-6) {
+                        const d = Math.sqrt(d2);
+                        const corr = (minD - d) * 0.36;
+                        const nx = dx / d;
+                        const ny = dy / d;
+                        this.x[i] -= nx * corr;
+                        this.y[i] -= ny * corr;
+                        this.x[j] += nx * corr;
+                        this.y[j] += ny * corr;
+                      }
+                    }
+                  }
+                }
+              }
+
+              // 3b. Soft Viscoelastic Gluten Bonds (Stretch, Plastic Yield, Slow Recovery, Clean Tear!)
+              for (let b = this.bonds.length - 1; b >= 0; b--) {
+                const bond = this.bonds[b];
+                const i = bond.i;
+                const j = bond.j;
+                const dx = this.x[j] - this.x[i];
+                const dy = this.y[j] - this.y[i];
+                const d = Math.hypot(dx, dy);
+                if (d < 1e-5) continue;
+
+                // Slightly resist single-particle crumb flaking while tearing cleanly across necks
+                const edgeGuard = (this.bondCount[i] <= 2 || this.bondCount[j] <= 2) ? 1.12 : 1.0;
+                const breakLen = breakLenBase * edgeGuard;
+
+                // Tear check!
+                if (it === 0 && d > breakLen) {
+                  this.bondSet.delete(this.pairKey(i, j));
+                  this.bondCount[i]--;
+                  this.bondCount[j]--;
+                  this.bonds.splice(b, 1);
+
+                  this.pairCooldown.set(this.pairKey(i, j), 0.55);
+                  this.tearTimer[i] = 0.45;
+                  this.tearTimer[j] = 0.45;
+                  tearHappened = true;
+
+                  if (Math.random() < 0.45) {
+                    this.spawnDust((this.x[i] + this.x[j]) * 0.5, (this.y[i] + this.y[j]) * 0.5, 2, 55);
+                  }
+                  continue;
+                }
+
+                // Target rest length reflects area preservation when flattened
+                const targetNat = d0 * 0.5 * (Math.pow(Math.max(0.45, this.h[i]), -0.42) + Math.pow(Math.max(0.45, this.h[j]), -0.42));
+
+                if (it === 0) {
+                  // Viscoelastic plasticity (yields smoothly when stretched or compressed)
+                  if (d > bond.rest * 1.05) {
+                    bond.rest += (d - bond.rest) * Math.min(1.0, 2.8 * dtSub);
+                    if (bond.rest > d0 * 1.92) bond.rest = d0 * 1.92;
+                  } else if (d < bond.rest * 0.94) {
+                    bond.rest += (d - bond.rest) * Math.min(1.0, 1.5 * dtSub);
+                    if (bond.rest < d0 * 0.8) bond.rest = d0 * 0.8;
+                  }
+                  // Slow elastic memory recovery back toward natural spacing ("松手后会慢慢回弹")
+                  bond.rest += (targetNat - bond.rest) * Math.min(1.0, 0.78 * dtSub);
+
+                  // Track visual stretch strain for subtle taut-gluten highlight
+                  const st = Math.max(0, (d - d0 * 1.2) / (breakLenBase - d0 * 1.2));
+                  if (st > this.strain[i]) this.strain[i] = Math.min(1.0, st);
+                  if (st > this.strain[j]) this.strain[j] = Math.min(1.0, st);
+                  // Neck thins slightly in 2.5D height as it stretches!
+                  if (st > 0.14) {
+                    const thin = 1.0 - st * 0.36;
+                    this.h[i] += (Math.min(this.h[i], thin) - this.h[i]) * Math.min(1.0, 5.5 * dtSub);
+                    this.h[j] += (Math.min(this.h[j], thin) - this.h[j]) * Math.min(1.0, 5.5 * dtSub);
+                  }
+                }
+
+                // Inverse-mass weighting from wooden-board static tackiness (far side resists sliding!)
+                const wi = 1.0 - this.anchorW[i];
+                const wj = 1.0 - this.anchorW[j];
+                const wSum = wi + wj;
+                if (wSum < 1e-4) continue;
+                const fi = wi / wSum;
+                const fj = wj / wSum;
+
+                const diff = d - bond.rest;
+                if (diff > 0) {
+                  // Soft, buttery doughy compliance — softens further near break point!
+                  const nearBreak = Math.max(0, (d - d0 * 1.65) / (breakLen - d0 * 1.65));
+                  const kStretch = 0.088 * (1.0 - 0.58 * Math.min(1.0, nearBreak));
+                  const corr = diff * kStretch * 2.0;
+                  const nx = dx / d;
+                  const ny = dy / d;
+                  this.x[i] += nx * corr * fi;
+                  this.y[i] += ny * corr * fi;
+                  this.x[j] -= nx * corr * fj;
+                  this.y[j] -= ny * corr * fj;
+                } else {
+                  const corr = diff * 0.12 * 2.0;
+                  const nx = dx / d;
+                  const ny = dy / d;
+                  this.x[i] += nx * corr * fi;
+                  this.y[i] += ny * corr * fi;
+                  this.x[j] -= nx * corr * fj;
+                  this.y[j] -= ny * corr * fj;
+                }
+              }
+
+              // 3c. PBD Tabletop Adhesion Constraint on anchored far-side particles
+              for (let i = 0; i < N; i++) {
+                const aw = this.anchorW[i];
+                if (aw > 0.01) {
+                  this.x[i] += (this.px[i] - this.x[i]) * aw * 0.42;
+                  this.y[i] += (this.py[i] - this.y[i]) * aw * 0.42;
+                }
+              }
+            }
+
+            // 4. Momentum-conserving surface tension on boundary particles (rounds tips with ZERO COM drift!)
+            for (let b = 0; b < this.bonds.length; b++) {
+              const bond = this.bonds[b];
+              const i = bond.i;
+              const j = bond.j;
+              const bi = this.bondCount[i] <= 4;
+              const bj = this.bondCount[j] <= 4;
+              if (!bi && !bj) continue;
+              if (this.grabW[i] > 0.25 || this.grabW[j] > 0.25) continue;
+              const dx = this.x[j] - this.x[i];
+              const dy = this.y[j] - this.y[i];
+              const pull = (bi && bj) ? 0.012 : 0.0065;
+              this.x[i] += dx * pull;
+              this.y[i] += dy * pull;
+              this.x[j] -= dx * pull;
+              this.y[j] -= dy * pull;
+            }
+
+            // 5. Board Rim Collisions (Soft Doughy Splat — low bounce, flattens on impact!)
+            const minX = this.pad;
+            const maxX = this.width - this.pad;
+            const minY = this.pad;
+            const maxY = this.height - this.pad;
+
+            for (let i = 0; i < N; i++) {
+              // Derive velocity from PBD displacement
+              let vx = (this.x[i] - this.px[i]) / dtSub;
+              let vy = (this.y[i] - this.py[i]) / dtSub;
+
+              let hit = false;
+              let impactSp = 0;
+
+              if (this.x[i] < minX) {
+                impactSp = Math.max(impactSp, Math.abs(vx));
+                this.x[i] = minX;
+                vx = Math.abs(vx) * 0.08;
+                vy *= 0.78;
+                hit = true;
+              } else if (this.x[i] > maxX) {
+                impactSp = Math.max(impactSp, Math.abs(vx));
+                this.x[i] = maxX;
+                vx = -Math.abs(vx) * 0.08;
+                vy *= 0.78;
+                hit = true;
+              }
+
+              if (this.y[i] < minY) {
+                impactSp = Math.max(impactSp, Math.abs(vy));
+                this.y[i] = minY;
+                vy = Math.abs(vy) * 0.08;
+                vx *= 0.78;
+                hit = true;
+              } else if (this.y[i] > maxY) {
+                impactSp = Math.max(impactSp, Math.abs(vy));
+                this.y[i] = maxY;
+                vy = -Math.abs(vy) * 0.08;
+                vx *= 0.78;
+                hit = true;
+              }
+
+              if (hit && impactSp > 95) {
+                wallImpactMax = Math.max(wallImpactMax, impactSp);
+                // Splatting against wall slightly flattens thickness so it spreads & rebounds!
+                this.h[i] = Math.max(0.62, this.h[i] - Math.min(0.28, impactSp / 1600));
+                if (impactSp > 260 && Math.random() < 0.16) {
+                  this.spawnDust(this.x[i], this.y[i], 2, Math.min(110, impactSp * 0.25));
+                }
+              }
+
+              this.vx[i] = vx;
+              this.vy[i] = vy;
+            }
+
+            // 6. High Internal Shear Viscosity (XSPH Velocity Smoothing — kills Jell-O wobble!)
+            this._neighAvgVx.fill(0);
+            this._neighAvgVy.fill(0);
+            this._neighCnt.fill(0);
+            for (let b = 0; b < this.bonds.length; b++) {
+              const bond = this.bonds[b];
+              const i = bond.i;
+              const j = bond.j;
+              this._neighAvgVx[i] += this.vx[j];
+              this._neighAvgVy[i] += this.vy[j];
+              this._neighCnt[i] += 1;
+              this._neighAvgVx[j] += this.vx[i];
+              this._neighAvgVy[j] += this.vy[i];
+              this._neighCnt[j] += 1;
+            }
+            const visc = 0.18;
+            for (let i = 0; i < N; i++) {
+              const c = this._neighCnt[i];
+              if (c > 0) {
+                const avx = this._neighAvgVx[i] / c;
+                const avy = this._neighAvgVy[i] / c;
+                this.vx[i] += (avx - this.vx[i]) * visc;
+                this.vy[i] += (avy - this.vy[i]) * visc;
+              }
+            }
+          } // end substeps
+
+          if (wallImpactMax > 120) {
+            this.audio.playThump(Math.min(1.0, (wallImpactMax - 80) / 700));
+          }
+
+          // ---- Dynamic Self-Healing & Merging ("两团碰到一起又能揉回一团") ----
+          this.rebuildGrid();
+          const mergeDist = d0 * 1.44;
+          const mergeDist2 = mergeDist * mergeDist;
+          const invCell = 1.0 / this.cellSize;
+          let mergedCrossBlob = false;
+
+          for (let i = 0; i < N; i++) {
+            if (this.bondCount[i] >= 8) continue;
+            const xi = this.x[i];
+            const yi = this.y[i];
+            const cx = Math.floor(xi * invCell);
+            const cy = Math.floor(yi * invCell);
+
+            for (let ox = -1; ox <= 1; ox++) {
+              for (let oy = -1; oy <= 1; oy++) {
+                const bucket = this.grid.get((cx + ox + 1024) * 2048 + (cy + oy + 1024));
+                if (!bucket) continue;
+                for (let bi = 0; bi < bucket.length; bi++) {
+                  const j = bucket[bi];
+                  if (j <= i || this.bondCount[j] >= 8) continue;
+                  const key = this.pairKey(i, j);
+                  if (this.bondSet.has(key) || this.pairCooldown.has(key)) continue;
+
+                  const dx = this.x[j] - xi;
+                  const dy = this.y[j] - yi;
+                  const d2 = dx * dx + dy * dy;
+                  const differentBlob = this.blobId[i] !== this.blobId[j];
+                  // Generous kiss distance when two distinct blobs touch (after tear cooldown!)
+                  const maxD2 = differentBlob ? (d0 * 1.56) * (d0 * 1.56) : mergeDist2;
+                  if (d2 < maxD2) {
+                    if (differentBlob && (this.tearTimer[i] > 0 || this.tearTimer[j] > 0)) continue;
+                    const d = Math.sqrt(d2);
+                    this.addBond(i, j, Math.max(d0 * 0.92, Math.min(d0 * 1.32, d)));
+                    if (differentBlob) {
+                      mergedCrossBlob = true;
+                      if (Math.random() < 0.35) {
+                        this.spawnDust((xi + this.x[j]) * 0.5, (yi + this.y[j]) * 0.5, 3, 45);
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          // Gently rotate local grain orientation with velocity curl & smooth flour across new bonds
+          for (let i = 0; i < N; i++) {
+            this.angle[i] += (this.vx[i] * 0.00018 - this.vy[i] * 0.00018) * dt * 60;
+          }
+
+          // Recompute connected components, smooth 3D dome profile, and detect Tear / Merge events!
+          this.updateComponents();
+          this.updateDome();
+          if (this.blobCount !== this.prevBlobCount) {
+            if (this.blobCount > this.prevBlobCount && tearHappened) {
+              this.audio.playTear();
+            } else if (this.blobCount < this.prevBlobCount || mergedCrossBlob) {
+              this.audio.playMerge();
+            }
+            this.prevBlobCount = this.blobCount;
+            if (this.onBlobCountChange) this.onBlobCountChange(this.blobCount, true);
+          }
+
+          // Update floating/settling flour dust motes
+          for (let k = this.dust.length - 1; k >= 0; k--) {
+            const m = this.dust[k];
+            m.x += m.vx * dt;
+            m.y += m.vy * dt;
+            m.vx *= Math.pow(0.06, dt);
+            m.vy *= Math.pow(0.06, dt);
+            m.life -= m.decay * dt;
+            if (m.life <= 0) this.dust.splice(k, 1);
+          }
+        }
+      }
+
+      // =========================================================================
+      // 3. WEBGL2 METABALL HEIGHTMAP + SUBSURFACE SCATTERING RENDERER
+      // =========================================================================
+      class DoughRendererGL {
+        constructor(canvas, physics) {
+          this.canvas = canvas;
+          this.physics = physics;
+          this.gl = null;
+          this.ready = false;
+          this.dpr = 1;
+          this.w = 1;
+          this.h = 1;
+          this.fboW = 1;
+          this.fboH = 1;
+
+          // Instance data buffer: 8 floats per particle
+          this.maxParticles = 256;
+          this.instData = new Float32Array(this.maxParticles * 8);
+
+          // Flour dust buffer: 4 floats per mote (x, y, size, alpha)
+          this.maxDust = 200;
+          this.dustData = new Float32Array(this.maxDust * 4);
+
+          this.initGL();
+        }
+
+        initGL() {
+          const gl = this.canvas.getContext('webgl2', {
+            antialias: false,
+            alpha: false,
+            depth: false,
+            stencil: false,
+            powerPreference: 'high-performance'
+          });
+          if (!gl) return;
+          this.gl = gl;
+
+          // Enable half-float render target if supported (smooth 16-bit gradients!)
+          this.extFloat = gl.getExtension('EXT_color_buffer_float');
+          this.extHalf = gl.getExtension('EXT_color_buffer_half_float');
+          this.useHalfFloat = !!(this.extFloat || this.extHalf);
+
+          // --- Pass 1: Instanced Particle Metaball Field + Material Splatting (MRT) ---
+          const splatVS = `#version 300 es
+            precision highp float;
+            layout(location = 0) in vec2 aQuad;
+            layout(location = 1) in vec4 aPosRad;   // x, y, splatRadius, height
+            layout(location = 2) in vec4 aMat;      // flour, bump, strain, angleSeed
+
+            uniform vec2 uResolution;
+
+            out vec2 vLocal;
+            out float vHeight;
+            out vec4 vMat;
+
+            void main() {
+              vLocal = aQuad;
+              vHeight = aPosRad.w;
+              vMat = aMat;
+
+              vec2 px = aPosRad.xy + aQuad * aPosRad.z;
+              vec2 ndc = (px / uResolution) * 2.0 - 1.0;
+              ndc.y = -ndc.y;
+              gl_Position = vec4(ndc, 0.0, 1.0);
+            }
+          `;
+
+          const splatFS = `#version 300 es
+            precision highp float;
+
+            in vec2 vLocal;
+            in float vHeight;
+            in vec4 vMat; // x: flour, y: bump, z: strain, w: angle+seed
+
+            layout(location = 0) out vec4 outField; // R: density, G: weighted height, B: strain, A: 1
+            layout(location = 1) out vec4 outMat;   // R: flour, G: bump, B: wheat speck, A: 1
+
+            void main() {
+              float r2 = dot(vLocal, vLocal);
+              if (r2 >= 1.0) discard;
+
+              // Compact Wendland-like cubic kernel: silky smooth gradient & crisp tear point
+              float t = 1.0 - r2;
+              float k = t * t * t;
+
+              // Rotate local coordinates with particle orientation for advected micro wheat flecks
+              float ang = floor(vMat.w) * 0.01;
+              float seed = fract(vMat.w);
+              float ca = cos(ang), sa = sin(ang);
+              vec2 rp = vec2(vLocal.x * ca - vLocal.y * sa, vLocal.x * sa + vLocal.y * ca);
+
+              // 2 tiny organic whole-wheat bran specks anchored to this particle
+              vec2 sp1 = vec2(sin(seed * 43.1) * 0.34, cos(seed * 27.7) * 0.34);
+              vec2 sp2 = vec2(cos(seed * 61.3) * 0.42, sin(seed * 19.4) * 0.42);
+              float speck = smoothstep(0.085, 0.02, length(rp - sp1)) * 0.85
+                          + smoothstep(0.075, 0.018, length(rp - sp2)) * 0.65;
+
+              // Unpack rawH and strain from vMat.z
+              float rawH = floor(vMat.z) * 0.005;
+              float strainVal = fract(vMat.z);
+
+              // Scale by 1/6.0 so additive values stay safely within [0, 1] even on RGBA8 fallback
+              float s = k * (1.0 / 6.0);
+              outField = vec4(s, s * vHeight, s * strainVal, s * rawH);
+              outMat   = vec4(s * vMat.x, s * vMat.y, s * speck, 0.0);
+            }
+          `;
+
+          // --- Pass 2: Full-Screen Sunlit Wooden Board + 3D Heightmap Dough Shading ---
+          const shadeVS = `#version 300 es
+            precision highp float;
+            layout(location = 0) in vec2 aPos;
+            out vec2 vUv;
+            void main() {
+              vUv = aPos * 0.5 + 0.5;
+              gl_Position = vec4(aPos, 0.0, 1.0);
+            }
+          `;
+
+          const shadeFS = `#version 300 es
+            precision highp float;
+
+            in vec2 vUv;
+            uniform sampler2D uFieldTex;
+            uniform sampler2D uMatTex;
+            uniform vec2 uResolution;   // CSS pixels
+            uniform vec2 uFboTexel;     // 1 / fboSize
+            uniform float uPad;         // board edge margin in CSS px
+            uniform float uTime;
+
+            out vec4 fragColor;
+
+            // Fast procedural value noise & FBM for warm maple wood & powdery flour
+            float hash21(vec2 p) {
+              p = fract(p * vec2(234.34, 435.345));
+              p += dot(p, p + 34.23);
+              return fract(p.x * p.y);
+            }
+
+            float vnoise(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              float a = hash21(i);
+              float b = hash21(i + vec2(1.0, 0.0));
+              float c = hash21(i + vec2(0.0, 1.0));
+              float d = hash21(i + vec2(1.0, 1.0));
+              return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+            }
+
+            float fbm(vec2 p) {
+              float v = 0.0;
+              float amp = 0.5;
+              for (int i = 0; i < 4; i++) {
+                v += amp * vnoise(p);
+                p = p * 2.03 + vec2(17.1, 31.7);
+                amp *= 0.5;
+              }
+              return v;
+            }
+
+            // Procedural warm sunlit Japanese/French maple kneading board (serene, fine straight grain)
+            vec3 renderBoard(vec2 px, vec2 uv) {
+              float plankH = 165.0;
+              float plankIdx = floor(px.y / plankH);
+              float plankF = fract(px.y / plankH);
+              float plankShift = hash21(vec2(plankIdx, 7.3)) * 260.0;
+              float plankTone = (hash21(vec2(plankIdx, 19.1)) - 0.5) * 0.042;
+
+              // Long, delicate, natural maple wood grain (low contrast, never zebra-striped)
+              vec2 wp = vec2((px.x + plankShift) * 0.0022, px.y * 0.022);
+              float warp = fbm(wp * vec2(0.65, 0.35) + plankIdx * 4.7) * 1.15;
+              float rings = sin(wp.y * 2.8 + warp * 2.4) * 0.5 + 0.5;
+              float fineStreak = fbm(vec2((px.x + plankShift) * 0.006, px.y * 0.14 + plankIdx * 9.3));
+              float woodPore = vnoise(vec2(px.x * 0.03, px.y * 0.32 + plankIdx * 13.0));
+
+              vec3 lightMaple = vec3(0.842, 0.742, 0.618);
+              vec3 midMaple   = vec3(0.798, 0.688, 0.556);
+              vec3 warmGrain  = vec3(0.742, 0.624, 0.486);
+
+              vec3 col = mix(lightMaple, midMaple, rings * 0.42 + fineStreak * 0.28);
+              col = mix(col, warmGrain, smoothstep(0.55, 0.95, rings * 0.6 + fineStreak * 0.4) * 0.24);
+              col -= (1.0 - woodPore) * 0.024;
+              col += plankTone;
+
+              // Delicate plank join line
+              float seam = smoothstep(0.0, 0.012, plankF) * smoothstep(1.0, 0.988, plankF);
+              col *= (0.955 + 0.045 * seam);
+
+              // Subtle recessed wooden board rim border matching physics wall boundary
+              vec2 edgeDist = min(px, uResolution - px);
+              float minEdge = min(edgeDist.x, edgeDist.y);
+              float rimZone = smoothstep(uPad * 1.05, uPad * 0.32, minEdge);
+              col = mix(col, col * 0.88, rimZone * 0.42);
+              float rimLine = smoothstep(2.0, 0.0, abs(minEdge - uPad * 0.5));
+              col -= rimLine * 0.035;
+
+              // Soft scattered flour halo around center kneading area
+              vec2 centered = (px - uResolution * 0.5) / min(uResolution.x, uResolution.y);
+              float centerMask = exp(-dot(centered, centered) * 3.0);
+              float dustCloud = fbm(px * 0.012 + vec2(4.2, 9.1));
+              float dustSpeck = vnoise(px * 0.14);
+              float boardFlour = centerMask * smoothstep(0.38, 0.85, dustCloud) * 0.24
+                               + centerMask * smoothstep(0.74, 0.96, dustSpeck) * 0.12;
+              col = mix(col, vec3(0.975, 0.956, 0.922), clamp(boardFlour, 0.0, 0.32));
+
+              // Warm morning window light from top-left + gentle cozy vignette
+              float sun = smoothstep(1.38, 0.04, length(uv - vec2(0.18, 0.84)));
+              col *= (0.89 + 0.16 * sun);
+              float vig = 1.0 - dot(uv - 0.5, uv - 0.5) * 0.28;
+              col *= vig;
+
+              return col;
+            }
+
+            // Smooth elevation heightmap of dough for plump 3D pillow normals & thumbprint dimples
+            const float THRESH = 0.58;
+
+            float sampleElevation(vec2 uv, out float outD, out float outRawH, out vec4 outM, out float outStrain) {
+              vec4 f = texture(uFieldTex, uv);
+              vec4 m = texture(uMatTex, uv);
+              float D = f.r * 6.0;
+              outD = D;
+              float invR = 1.0 / max(f.r, 0.0001);
+              float hEff = clamp(f.g * invR, 0.25, 1.25);      // dome * rawH (full 3D pillow + dimple!)
+              outStrain = clamp(f.b * invR, 0.0, 1.0);
+              outRawH = clamp(f.a * invR, 0.38, 1.25);         // pure press thickness (1.0 normal, ~0.44 pressed)
+              outM = vec4(m.rgb * invR, 1.0);
+
+              float edge = clamp((D - THRESH) / 1.75, 0.0, 1.0);
+              // Plump, steeply rounded bread-dough side lip transitioning into continuous 3D dome
+              float rimProfile = pow(edge, 0.44);
+              float lump = (outM.g - 0.5) * 0.065 * smoothstep(0.08, 0.6, edge);
+              return rimProfile * (hEff + lump);
+            }
+
+            float sampleElevFast(vec2 uv) {
+              vec4 f = texture(uFieldTex, uv);
+              vec4 m = texture(uMatTex, uv);
+              float D = f.r * 6.0;
+              float invR = 1.0 / max(f.r, 0.0001);
+              float hEff = clamp(f.g * invR, 0.25, 1.25);
+              float bump = m.g * invR;
+              float edge = clamp((D - THRESH) / 1.75, 0.0, 1.0);
+              float rimProfile = pow(edge, 0.44);
+              float lump = (bump - 0.5) * 0.065 * smoothstep(0.08, 0.6, edge);
+              return rimProfile * (hEff + lump);
+            }
+
+            void main() {
+              // Screen pixel coords (y=0 at top to match physics!)
+              vec2 px = vec2(vUv.x * uResolution.x, (1.0 - vUv.y) * uResolution.y);
+              vec3 bg = renderBoard(px, vUv);
+
+              float D, rawH, strain;
+              vec4 mat;
+              float z0 = sampleElevation(vUv, D, rawH, mat, strain);
+
+              // --- Soft Cast Shadow & Contact Ambient Occlusion on Board ---
+              // Light from top-left -> shadow falls toward bottom-right (+x, -y in GL UV)
+              vec2 shDir = vec2(1.0, -1.16) / uResolution;
+              float sh1 = texture(uFieldTex, vUv - shDir * 6.0).r * 6.0;
+              float sh2 = texture(uFieldTex, vUv - shDir * 15.0).r * 6.0;
+              float sh3 = texture(uFieldTex, vUv - shDir * 27.0).r * 6.0;
+              float sh4 = texture(uFieldTex, vUv - shDir * 42.0).r * 6.0;
+
+              float castShadow = smoothstep(THRESH * 0.55, THRESH * 1.38, sh1) * 0.36
+                               + smoothstep(THRESH * 0.48, THRESH * 1.45, sh2) * 0.28
+                               + smoothstep(THRESH * 0.42, THRESH * 1.50, sh3) * 0.20
+                               + smoothstep(THRESH * 0.36, THRESH * 1.55, sh4) * 0.12;
+
+              // Tight warm contact AO directly under the dough's rounded rim
+              float contactAO = smoothstep(THRESH - 0.20, THRESH + 0.08, D);
+              vec3 shadowTint = vec3(0.42, 0.29, 0.18);
+              bg = mix(bg, bg * shadowTint, clamp(castShadow * 0.56 + contactAO * 0.26, 0.0, 0.66));
+
+              // Crisp anti-aliased dough mask
+              float aa = max(0.02, fwidth(D) * 0.9);
+              float mask = smoothstep(THRESH - aa, THRESH + aa, D);
+
+              if (mask <= 0.001) {
+                fragColor = vec4(bg, 1.0);
+                return;
+              }
+
+              // --- 3D Surface Normal from Smooth Heightmap Gradient ---
+              // Multi-scale gradient: crisp edge lip + wide smooth dome curvature!
+              vec2 s1 = uFboTexel * 2.0;
+              vec2 s2 = uFboTexel * 5.2;
+              float dzdx1 = sampleElevFast(vUv + vec2(s1.x, 0.0)) - sampleElevFast(vUv - vec2(s1.x, 0.0));
+              float dzdy1 = sampleElevFast(vUv + vec2(0.0, s1.y)) - sampleElevFast(vUv - vec2(0.0, s1.y));
+              float dzdx2 = sampleElevFast(vUv + vec2(s2.x, 0.0)) - sampleElevFast(vUv - vec2(s2.x, 0.0));
+              float dzdy2 = sampleElevFast(vUv + vec2(0.0, s2.y)) - sampleElevFast(vUv - vec2(0.0, s2.y));
+
+              float dzdx = dzdx1 * 0.52 + dzdx2 * 0.48;
+              float dzdy = dzdy1 * 0.52 + dzdy2 * 0.48;
+
+              // Subtle micro-matte powdery grain perturbation
+              float micro1 = vnoise(px * 0.20);
+              float micro2 = vnoise(px * 0.52 + 13.7);
+              float microBump = (micro1 * 0.65 + micro2 * 0.35 - 0.5) * 0.032;
+
+              vec3 N = normalize(vec3(-dzdx * 2.85 + microBump, -dzdy * 2.85 - microBump, 0.58));
+
+              // --- Physically-Inspired Dough Shading (Soft Sunlit 3D Dome + Warm SSS + Matte Flour) ---
+              // Key light: warm morning window from top-left (+y in GL UV is screen-top)
+              vec3 L = normalize(vec3(-0.50, 0.54, 0.68));
+              vec3 V = vec3(0.0, 0.0, 1.0);
+              vec3 H = normalize(L + V);
+
+              float ndl = dot(N, L);
+              // Rich soft wrap diffuse so the entire plump dome curves smoothly from bright top-left to warm bottom-right!
+              float diff = clamp((ndl + 0.42) / 1.42, 0.0, 1.0);
+              diff = smoothstep(0.0, 1.0, diff);
+
+              // Subtle warm golden-apricot Subsurface Scattering in the shadow terminator (enriches warmth without over-brightening!)
+              float edgeSoft = clamp((D - THRESH) / 1.65, 0.0, 1.0);
+              float sss = pow(clamp(1.0 - abs(ndl + 0.08), 0.0, 1.0), 2.4) * 0.14 * (0.55 + 0.45 * (1.0 - edgeSoft));
+
+              // Soft velvety matte sheen (powdery wheat dough, never plastic-glossy)
+              float ndh = max(0.0, dot(N, H));
+              float crownGlow = pow(ndh, 5.5) * 0.042;
+              float tautSheen = pow(ndh, 16.0) * (0.02 + strain * 0.14);
+
+              // Gentle warm bounce from maple wood onto lower-right underside (subtle, never brighter than sunlit top!)
+              float bounce = clamp(dot(N, normalize(vec3(0.55, -0.65, 0.18))), 0.0, 1.0) * 0.055;
+
+              // Concave thumbprint dimple cavity shading when pressed flat
+              float dimpleDepth = clamp((0.96 - rawH) * 1.45, 0.0, 0.65) * smoothstep(0.18, 0.65, edgeSoft);
+
+              // Artisanal wheat dough palette
+              vec3 doughLit    = vec3(0.958, 0.916, 0.838); // warm creamy ivory (matte, no white blowout)
+              vec3 doughShadow = vec3(0.695, 0.568, 0.440); // rich warm biscuit shadow
+              vec3 sssTint     = vec3(0.945, 0.695, 0.460); // warm golden-peach subsurface tint
+              vec3 flourCol    = vec3(0.994, 0.982, 0.956); // powdery matte white flour
+              vec3 branCol     = vec3(0.640, 0.465, 0.310); // delicate whole-wheat bran specks
+
+              vec3 col = mix(doughShadow, doughLit, diff);
+              // Blend warm SSS tint rather than blowing out luminance
+              col = mix(col, col * 0.72 + sssTint * 0.46, sss);
+              col += vec3(0.88, 0.72, 0.52) * bounce;
+              col += vec3(1.0, 0.98, 0.93) * (crownGlow + tautSheen);
+
+              // Warm concave cavity depth inside pressed thumbprint
+              col = mix(col, col * vec3(0.86, 0.80, 0.74), dimpleDepth * 0.58);
+
+              // Advected flour patches + powdery matte micro-texture
+              float flourMask = clamp(mat.r * 0.78 + (micro1 - 0.5) * 0.18, 0.0, 1.0);
+              float powdery = smoothstep(0.34, 0.88, flourMask) * (0.32 - strain * 0.14) * (0.45 + 0.55 * diff);
+              col = mix(col, flourCol, clamp(powdery, 0.0, 0.38));
+
+              // Delicate advected whole-wheat specks that travel with the dough as you knead!
+              float speck = clamp(mat.b * 0.75, 0.0, 0.55);
+              col = mix(col, branCol, speck * 0.24);
+
+              // Soft ambient edge grounding along bottom contour
+              float rimAO = smoothstep(0.0, 0.28, edgeSoft);
+              col *= (0.87 + 0.13 * rimAO);
+
+              col = clamp(col, 0.0, 1.0);
+              fragColor = vec4(mix(bg, col, mask), 1.0);
+            }
+          `;
+
+          // --- Pass 3: Soft Floating Flour Dust Motes ---
+          const dustVS = `#version 300 es
+            precision highp float;
+            layout(location = 0) in vec2 aQuad;
+            layout(location = 1) in vec4 aDust; // x, y, size, alpha
+            uniform vec2 uResolution;
+            out vec2 vLocal;
+            out float vAlpha;
+            void main() {
+              vLocal = aQuad;
+              vAlpha = aDust.w;
+              vec2 px = aDust.xy + aQuad * aDust.z;
+              vec2 ndc = (px / uResolution) * 2.0 - 1.0;
+              ndc.y = -ndc.y;
+              gl_Position = vec4(ndc, 0.0, 1.0);
+            }
+          `;
+
+          const dustFS = `#version 300 es
+            precision highp float;
+            in vec2 vLocal;
+            in float vAlpha;
+            out vec4 fragColor;
+            void main() {
+              float r2 = dot(vLocal, vLocal);
+              if (r2 >= 1.0) discard;
+              float soft = (1.0 - r2) * (1.0 - r2);
+              fragColor = vec4(0.99, 0.975, 0.94, soft * vAlpha);
+            }
+          `;
+
+          this.progSplat = this.createProgram(splatVS, splatFS);
+          this.progShade = this.createProgram(shadeVS, shadeFS);
+          this.progDust  = this.createProgram(dustVS, dustFS);
+          if (!this.progSplat || !this.progShade || !this.progDust) return;
+
+          // Shared unit quad VBO
+          const quadVerts = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+          this.quadVBO = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVBO);
+          gl.bufferData(gl.ARRAY_BUFFER, quadVerts, gl.STATIC_DRAW);
+
+          // Splat VAO (instanced)
+          this.splatVAO = gl.createVertexArray();
+          gl.bindVertexArray(this.splatVAO);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVBO);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+          this.instVBO = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.instVBO);
+          gl.bufferData(gl.ARRAY_BUFFER, this.instData.byteLength, gl.DYNAMIC_DRAW);
+          gl.enableVertexAttribArray(1);
+          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
+          gl.vertexAttribDivisor(1, 1);
+          gl.enableVertexAttribArray(2);
+          gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
+          gl.vertexAttribDivisor(2, 1);
+
+          // Fullscreen shade VAO
+          this.shadeVAO = gl.createVertexArray();
+          gl.bindVertexArray(this.shadeVAO);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVBO);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+          // Dust VAO (instanced)
+          this.dustVAO = gl.createVertexArray();
+          gl.bindVertexArray(this.dustVAO);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVBO);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+          this.dustVBO = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.dustVBO);
+          gl.bufferData(gl.ARRAY_BUFFER, this.dustData.byteLength, gl.DYNAMIC_DRAW);
+          gl.enableVertexAttribArray(1);
+          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 16, 0);
+          gl.vertexAttribDivisor(1, 1);
+
+          gl.bindVertexArray(null);
+
+          // Uniform locations
+          this.uSplatRes = gl.getUniformLocation(this.progSplat, 'uResolution');
+          this.uShadeField = gl.getUniformLocation(this.progShade, 'uFieldTex');
+          this.uShadeMat = gl.getUniformLocation(this.progShade, 'uMatTex');
+          this.uShadeRes = gl.getUniformLocation(this.progShade, 'uResolution');
+          this.uShadeTexel = gl.getUniformLocation(this.progShade, 'uFboTexel');
+          this.uShadePad = gl.getUniformLocation(this.progShade, 'uPad');
+          this.uShadeTime = gl.getUniformLocation(this.progShade, 'uTime');
+          this.uDustRes = gl.getUniformLocation(this.progDust, 'uResolution');
+
+          this.fbo = gl.createFramebuffer();
+          this.fieldTex = gl.createTexture();
+          this.matTex = gl.createTexture();
+
+          this.ready = true;
+        }
+
+        createProgram(vsSrc, fsSrc) {
+          const gl = this.gl;
+          const vs = gl.createShader(gl.VERTEX_SHADER);
+          gl.shaderSource(vs, vsSrc);
+          gl.compileShader(vs);
+          if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
+            console.error('VS error:', gl.getShaderInfoLog(vs));
+            return null;
+          }
+          const fs = gl.createShader(gl.FRAGMENT_SHADER);
+          gl.shaderSource(fs, fsSrc);
+          gl.compileShader(fs);
+          if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+            console.error('FS error:', gl.getShaderInfoLog(fs));
+            return null;
+          }
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            console.error('Link error:', gl.getProgramInfoLog(prog));
+            return null;
+          }
+          return prog;
+        }
+
+        setupFBO(fboW, fboH) {
+          const gl = this.gl;
+          const allocTex = (tex, useHF) => {
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            if (useHF) {
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, fboW, fboH, 0, gl.RGBA, gl.HALF_FLOAT, null);
+            } else {
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fboW, fboH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            }
+          };
+
+          const bindAndCheck = (useHF) => {
+            allocTex(this.fieldTex, useHF);
+            allocTex(this.matTex, useHF);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fieldTex, 0);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.matTex, 0);
+            gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+            const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            return status === gl.FRAMEBUFFER_COMPLETE;
+          };
+
+          if (this.useHalfFloat && bindAndCheck(true)) {
+            return true;
+          }
+          this.useHalfFloat = false;
+          return bindAndCheck(false);
+        }
+
+        resize(cssW, cssH, dpr) {
+          if (!this.ready) return;
+          this.w = cssW;
+          this.h = cssH;
+          this.dpr = Math.min(2, dpr || 1);
+          const pxW = Math.max(1, Math.round(cssW * this.dpr));
+          const pxH = Math.max(1, Math.round(cssH * this.dpr));
+          this.canvas.width = pxW;
+          this.canvas.height = pxH;
+
+          // Smooth half-res field FBO (clamped to 1024px max side)
+          const scale = Math.min(0.65, 960 / Math.max(pxW, pxH));
+          this.fboW = Math.max(64, Math.round(pxW * scale));
+          this.fboH = Math.max(64, Math.round(pxH * scale));
+          if (!this.setupFBO(this.fboW, this.fboH)) {
+            this.ready = false;
+          }
+        }
+
+        render(timeSec) {
+          if (!this.ready) return;
+          const gl = this.gl;
+          const phys = this.physics;
+          const N = phys.N;
+          const d0 = phys.d0;
+
+          // Pack particle instance buffer
+          const inst = this.instData;
+          for (let i = 0; i < N; i++) {
+            const off = i * 8;
+            const hi = phys.h[i];
+            const hEff = hi * (0.34 + 0.66 * phys.dome[i]);
+            // Splat radius expands subtly when squished flat for seamless area-preserving visual coverage!
+            const splatR = d0 * 2.46 * Math.pow(Math.max(0.45, hi), -0.34);
+            inst[off + 0] = phys.x[i];
+            inst[off + 1] = phys.y[i];
+            inst[off + 2] = splatR;
+            inst[off + 3] = hEff;
+            inst[off + 4] = phys.flour[i];
+            inst[off + 5] = phys.bump[i];
+            inst[off + 6] = Math.floor(Math.max(0, Math.min(1.4, hi)) * 200) + Math.min(0.99, phys.strain[i]);
+            inst[off + 7] = Math.floor(((phys.angle[i] % (Math.PI * 2)) + Math.PI * 2) * 100) + phys.seed[i] * 0.99;
+          }
+
+          // --- PASS 1: Additive Metaball Field + Material Splatting into MRT FBO ---
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+          gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+          gl.viewport(0, 0, this.fboW, this.fboH);
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.ONE, gl.ONE);
+
+          gl.useProgram(this.progSplat);
+          gl.uniform2f(this.uSplatRes, this.w, this.h);
+          gl.bindVertexArray(this.splatVAO);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.instVBO);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst.subarray(0, N * 8));
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N);
+
+          // --- PASS 2: Fullscreen Sunlit Board + 3D Pillow Dough Shading ---
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+          gl.disable(gl.BLEND);
+
+          gl.useProgram(this.progShade);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
+          gl.uniform1i(this.uShadeField, 0);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, this.matTex);
+          gl.uniform1i(this.uShadeMat, 1);
+
+          gl.uniform2f(this.uShadeRes, this.w, this.h);
+          gl.uniform2f(this.uShadeTexel, 1.0 / this.fboW, 1.0 / this.fboH);
+          gl.uniform1f(this.uShadePad, phys.pad);
+          gl.uniform1f(this.uShadeTime, timeSec);
+
+          gl.bindVertexArray(this.shadeVAO);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          // --- PASS 3: Interactive Soft Flour Dust Motes ---
+          const dustCount = Math.min(phys.dust.length, this.maxDust);
+          if (dustCount > 0) {
+            const dArr = this.dustData;
+            for (let k = 0; k < dustCount; k++) {
+              const m = phys.dust[k];
+              const off = k * 4;
+              dArr[off + 0] = m.x;
+              dArr[off + 1] = m.y;
+              dArr[off + 2] = m.size * (1.25 - m.life * 0.25);
+              dArr[off + 3] = m.alpha * m.life;
+            }
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.useProgram(this.progDust);
+            gl.uniform2f(this.uDustRes, this.w, this.h);
+            gl.bindVertexArray(this.dustVAO);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.dustVBO);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, dArr.subarray(0, dustCount * 4));
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, dustCount);
+          }
+
+          gl.bindVertexArray(null);
+        }
+      }
+
+      // =========================================================================
+      // 4. GRACEFUL CANVAS 2D FALLBACK (Only used if WebGL2 is unavailable)
+      // =========================================================================
+      class DoughRenderer2D {
+        constructor(canvas, physics) {
+          this.canvas = canvas;
+          this.ctx = canvas.getContext('2d');
+          this.physics = physics;
+          this.dpr = 1;
+          this.w = 1;
+          this.h = 1;
+        }
+
+        resize(cssW, cssH, dpr) {
+          this.w = cssW;
+          this.h = cssH;
+          this.dpr = Math.min(2, dpr || 1);
+          this.canvas.width = Math.round(cssW * this.dpr);
+          this.canvas.height = Math.round(cssH * this.dpr);
+        }
+
+        render() {
+          const ctx = this.ctx;
+          const phys = this.physics;
+          ctx.save();
+          ctx.scale(this.dpr, this.dpr);
+
+          // Warm wooden board background
+          const grad = ctx.createRadialGradient(this.w * 0.28, this.h * 0.22, 40, this.w * 0.5, this.h * 0.5, Math.max(this.w, this.h) * 0.85);
+          grad.addColorStop(0, '#e3cca9');
+          grad.addColorStop(1, '#c3a077');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, this.w, this.h);
+
+          // Cast shadow
+          ctx.fillStyle = 'rgba(72, 46, 24, 0.14)';
+          for (let i = 0; i < phys.N; i++) {
+            const r = phys.d0 * 1.18 * Math.pow(Math.max(0.45, phys.h[i]), -0.4);
+            ctx.beginPath();
+            ctx.arc(phys.x[i] + 7, phys.y[i] + 9, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Dough body
+          for (let i = 0; i < phys.N; i++) {
+            const r = phys.d0 * 1.18 * Math.pow(Math.max(0.45, phys.h[i]), -0.4);
+            const g = ctx.createRadialGradient(phys.x[i] - r * 0.28, phys.y[i] - r * 0.28, r * 0.1, phys.x[i], phys.y[i], r);
+            g.addColorStop(0, '#f8eedc');
+            g.addColorStop(0.75, '#ecd9bc');
+            g.addColorStop(1, '#d9be99');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(phys.x[i], phys.y[i], r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 5. BOOTSTRAP, INTERACTION WIRING & ANIMATION LOOP
+      // =========================================================================
+      const canvas = document.getElementById('stage');
+      const hintEl = document.getElementById('hint');
+      const blobBadge = document.getElementById('blobBadge');
+      const blobText = document.getElementById('blobText');
+      const resetBtn = document.getElementById('resetBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const soundIconOn = document.getElementById('soundIconOn');
+      const soundIconOff = document.getElementById('soundIconOff');
+
+      const audio = new DoughAudio();
+      let cssW = window.innerWidth;
+      let cssH = window.innerHeight;
+      const physics = new DoughPhysics(cssW, cssH, audio);
+
+      let renderer = new DoughRendererGL(canvas, physics);
+      if (!renderer.ready) {
+        renderer = new DoughRenderer2D(canvas, physics);
+      }
+
+      const handleResize = () => {
+        cssW = window.innerWidth;
+        cssH = window.innerHeight;
+        physics.resize(cssW, cssH);
+        renderer.resize(cssW, cssH, window.devicePixelRatio || 1);
+      };
+      handleResize();
+      window.addEventListener('resize', handleResize);
+
+      // Update live dough count badge with subtle tactile pop
+      let badgeTimer = null;
+      physics.onBlobCountChange = (count, animate) => {
+        blobText.textContent = `${count} 团面团`;
+        if (animate) {
+          blobBadge.classList.remove('pop');
+          void blobBadge.offsetWidth;
+          blobBadge.classList.add('pop');
+          clearTimeout(badgeTimer);
+          badgeTimer = setTimeout(() => blobBadge.classList.remove('pop'), 260);
+        }
+      };
+
+      // Fade gesture hint smoothly after the user plays a bit
+      let interactionCount = 0;
+      let hintFaded = false;
+      const noteInteraction = () => {
+        interactionCount++;
+        if (!hintFaded && interactionCount >= 3) {
+          hintFaded = true;
+          setTimeout(() => hintEl.classList.add('faded'), 1600);
+        }
+      };
+      setTimeout(() => {
+        if (!hintFaded) {
+          hintFaded = true;
+          hintEl.classList.add('faded');
+        }
+      }, 9500);
+
+      // Pointer Events (supports desktop mouse + mobile multi-touch!)
+      const lastMoveTime = new Map();
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        e.preventDefault();
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        const mode = physics.pointerDown(e.pointerId, e.clientX, e.clientY);
+        lastMoveTime.set(e.pointerId, performance.now());
+        if (mode === 'grab') {
+          canvas.classList.add('grabbing');
+          canvas.classList.remove('pushing');
+        } else {
+          canvas.classList.add('pushing');
+          canvas.classList.remove('grabbing');
+        }
+        noteInteraction();
+      }, { passive: false });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!physics.pointers.has(e.pointerId)) return;
+        e.preventDefault();
+        const now = performance.now();
+        const prev = lastMoveTime.get(e.pointerId) || now - 16;
+        lastMoveTime.set(e.pointerId, now);
+        physics.pointerMove(e.pointerId, e.clientX, e.clientY, (now - prev) * 0.001);
+      }, { passive: false });
+
+      const endPointer = (e) => {
+        if (!physics.pointers.has(e.pointerId)) return;
+        physics.pointerUp(e.pointerId);
+        lastMoveTime.delete(e.pointerId);
+        if (physics.pointers.size === 0) {
+          canvas.classList.remove('grabbing', 'pushing');
+        }
+      };
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
+
+      // HUD buttons
+      resetBtn.addEventListener('click', () => {
+        audio.unlock();
+        audio.playThump(0.5);
+        physics.initDough();
+      });
+
+      soundBtn.addEventListener('click', () => {
+        const nextMuted = !audio.muted;
+        audio.setMuted(nextMuted);
+        soundBtn.classList.toggle('muted', nextMuted);
+        soundIconOn.style.display = nextMuted ? 'none' : '';
+        soundIconOff.style.display = nextMuted ? '' : 'none';
+        if (!nextMuted) {
+          audio.unlock();
+          audio.playSquish(0.4);
+        }
+      });
+
+      // Prevent accidental context menu / pinch zoom on touchscreens
+      window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Main 60fps loop
+      let lastTs = performance.now();
+      const tick = (ts) => {
+        const dt = Math.min(0.05, (ts - lastTs) * 0.001);
+        lastTs = ts;
+        physics.step(dt);
+        renderer.render(ts * 0.001);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

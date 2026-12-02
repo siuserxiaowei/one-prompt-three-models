@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>揉面团 · Dough</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#efe4d2;
+    touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
+  #overlay{pointer-events:none}
+  #title{position:fixed;left:18px;top:14px;color:#6b4f35;pointer-events:none}
+  #title b{font-size:20px;letter-spacing:2px}
+  #hint{font-size:13px;opacity:.78;margin-top:4px;line-height:1.6;transition:opacity 1.2s}
+  #badge{position:fixed;right:18px;top:16px;padding:6px 12px;border-radius:999px;background:rgba(255,250,240,.75);
+    color:#6b4f35;font-size:14px;box-shadow:0 2px 10px rgba(110,80,40,.12);pointer-events:none;transition:transform .25s}
+  #badge.bump{transform:scale(1.18)}
+  #bar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);
+    display:flex;gap:8px;padding:6px;border-radius:999px;background:rgba(255,250,242,.82);
+    box-shadow:0 4px 18px rgba(90,60,30,.18);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  #bar button{border:0;background:transparent;color:#6b4f35;font-size:14px;padding:8px 14px;border-radius:999px;
+    cursor:pointer;font-family:inherit;white-space:nowrap}
+  #bar button.on{background:#f3d9b0;color:#4d351f;box-shadow:inset 0 1px 3px rgba(90,60,30,.18)}
+  #bar button:active{transform:scale(.96)}
+  @media (max-width:520px){#bar button{padding:8px 10px;font-size:13px}#hint{font-size:12px}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="overlay"></canvas>
+<div id="title"><b>揉面团</b><div id="hint"></div></div>
+<div id="badge">面团 × 1</div>
+<div id="bar">
+  <button id="bGrab" class="on">✋ 抓捏</button>
+  <button id="bPress">🫓 按压</button>
+  <button id="bAdd">＋ 再来一团</button>
+  <button id="bReset">↺ 重置</button>
+  <button id="bSound">🔊</button>
+</div>
+<script>
+"use strict";
+// <SIM>
+/* ------------------------------------------------------------------
+   粘弹性粒子面团（基于 Clavet 2005 双密度松弛 + 可塑弹簧 + 弹性记忆）
+   世界单位：1 = 粒子相互作用半径 h；每个子步 dt = 1（位置式积分）
+------------------------------------------------------------------- */
+function createDoughSim() {
+  const MAXN = 2600, SC = 20, MAXP = MAXN * 26;
+  const x = new Float32Array(MAXN), y = new Float32Array(MAXN);
+  const px = new Float32Array(MAXN), py = new Float32Array(MAXN);
+  const vx = new Float32Array(MAXN), vy = new Float32Array(MAXN);
+  const ax = new Float32Array(MAXN), ay = new Float32Array(MAXN);
+  const tone = new Float32Array(MAXN), strain = new Float32Array(MAXN), strainAcc = new Float32Array(MAXN);
+  const rho = new Float32Array(MAXN), rhoN = new Float32Array(MAXN);
+  const sTo = new Int32Array(MAXN * SC), sL = new Float32Array(MAXN * SC), sL0 = new Float32Array(MAXN * SC);
+  const sCnt = new Uint8Array(MAXN);
+  const pI = new Int32Array(MAXP), pJ = new Int32Array(MAXP), pQ = new Float32Array(MAXP);
+  const next = new Int32Array(MAXN);
+  const parent = new Int32Array(MAXN), cid = new Int32Array(MAXN);
+  const cSize = new Int32Array(MAXN), cSX = new Float64Array(MAXN), cSY = new Float64Array(MAXN);
+  const rootMap = new Int32Array(MAXN), heldC = new Uint8Array(MAXN);
+  let head = new Int32Array(1), gw = 1, gh = 1, np = 0, nC = 0;
+
+  const S = { n: 0, W: 40, H: 30, floor: 22, impact: 0, blobs: 0, maxN: MAXN };
+  const P = {
+    gravity: 0.0021,      // h / substep²
+    air: 0.9996,
+    sigma: 0.32, beta: 0.6, xsph: 0.035,     // 粘性
+    k: 0.16, kNear: 0.42, rho0: 2.2,         // 双密度松弛
+    kS: 0.22, springMake: 0.74, breakDist: 1.32,
+    yieldR: 0.10, plastic: 0.10, recover: 0.006, fade: 0.002, creep: 0.003,
+    roundK: 0.0004, roundSat: 0.1,     // 内聚成团（表面张力的近似）
+    grabK: 0.28,
+    floorFric: 0.06, floorFricHeld: 0.8, wallFric: 0.25,
+    vmax: 0.7,
+  };
+
+  function latticeDensity(s) {
+    let r = 0;
+    for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+      if (!i && !j) continue;
+      const lx = (i + j * 0.5) * s, ly = j * s * 0.8660254;
+      const d = Math.hypot(lx, ly);
+      if (d < 1) r += (1 - d) * (1 - d);
+    }
+    return r;
+  }
+
+  function setBounds(W, H, floor) {
+    S.W = W; S.H = H; S.floor = floor;
+    gw = Math.ceil(W) + 2; gh = Math.ceil(H) + 2;
+    head = new Int32Array(gw * gh);
+  }
+
+  function hash2(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
+  function vnoise(a, b) {
+    const ia = Math.floor(a), ib = Math.floor(b), fa = a - ia, fb = b - ib;
+    const ua = fa * fa * (3 - 2 * fa), ub = fb * fb * (3 - 2 * fb);
+    const h00 = hash2(ia, ib), h10 = hash2(ia + 1, ib), h01 = hash2(ia, ib + 1), h11 = hash2(ia + 1, ib + 1);
+    return (h00 * (1 - ua) + h10 * ua) * (1 - ub) + (h01 * (1 - ua) + h11 * ua) * ub;
+  }
+
+  // 在 (cx,cy) 放一团面：六角格点取离中心最近的 count 个
+  function addDough(cx, cy, count, spacing) {
+    count = Math.min(count, MAXN - S.n);
+    if (count <= 0) return 0;
+    const pts = [];
+    const R = Math.sqrt(count * spacing * spacing * 0.866 / Math.PI) + 2 * spacing;
+    const rows = Math.ceil(R / (spacing * 0.866)) + 1, cols = Math.ceil(R / spacing) + 1;
+    for (let j = -rows; j <= rows; j++) for (let i = -cols; i <= cols; i++) {
+      const lx = (i + (j & 1) * 0.5) * spacing, ly = j * spacing * 0.8660254;
+      pts.push([lx, ly, lx * lx + ly * ly]);
+    }
+    pts.sort((a, b) => a[2] - b[2]);
+    const seed = Math.random() * 100;
+    for (let k = 0; k < count; k++) {
+      const i = S.n++;
+      x[i] = px[i] = cx + pts[k][0] + (Math.random() - 0.5) * 0.02;
+      y[i] = py[i] = cy + pts[k][1] + (Math.random() - 0.5) * 0.02;
+      vx[i] = vy[i] = 0;
+      tone[i] = Math.min(1, Math.max(0, 0.75 * vnoise(pts[k][0] * 0.55 + seed, pts[k][1] * 0.55) + 0.25 * Math.random()));
+      strain[i] = 0; sCnt[i] = 0; cid[i] = -1;
+    }
+    return count;
+  }
+
+  function clear() { S.n = 0; }
+
+  function buildPairs() {
+    const n = S.n;
+    head.fill(-1);
+    for (let i = 0; i < n; i++) {
+      let cx = x[i] | 0, cy = y[i] | 0;
+      if (cx < 0) cx = 0; else if (cx >= gw) cx = gw - 1;
+      if (cy < 0) cy = 0; else if (cy >= gh) cy = gh - 1;
+      const c = cy * gw + cx;
+      next[i] = head[c]; head[c] = i;
+    }
+    np = 0;
+    for (let i = 0; i < n; i++) {
+      let cx = x[i] | 0, cy = y[i] | 0;
+      if (cx < 0) cx = 0; else if (cx >= gw) cx = gw - 1;
+      if (cy < 0) cy = 0; else if (cy >= gh) cy = gh - 1;
+      const xi = x[i], yi = y[i];
+      for (let oy = -1; oy <= 1; oy++) {
+        const yy = cy + oy; if (yy < 0 || yy >= gh) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          const xx = cx + ox; if (xx < 0 || xx >= gw) continue;
+          let j = head[yy * gw + xx];
+          while (j >= 0) {
+            if (j > i) {
+              const dx = x[j] - xi, dy = y[j] - yi;
+              if (dx * dx + dy * dy < 1 && np < MAXP) { pI[np] = i; pJ[np] = j; np++; }
+            }
+            j = next[j];
+          }
+        }
+      }
+    }
+  }
+
+  function addSpring(i, j, r) {
+    const base = i * SC, c = sCnt[i];
+    for (let s = 0; s < c; s++) if (sTo[base + s] === j) return;
+    if (c >= SC) return;
+    sTo[base + c] = j; sL[base + c] = r; sL0[base + c] = r; sCnt[i] = c + 1;
+  }
+
+  // 抓取：返回被抓住的粒子与相对偏移
+  function grab(wx, wy, R) {
+    const n = S.n;
+    let best = -1, bd = 1e9;
+    for (let i = 0; i < n; i++) {
+      const d = (x[i] - wx) ** 2 + (y[i] - wy) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0 || bd > (R * 1.6) ** 2) return null;
+    let gx = wx, gy = wy;
+    if (bd > (R * 0.5) ** 2) { gx = x[best]; gy = y[best]; }   // 点在边缘外：吸附到最近处
+    const idx = [], ox = [], oy = [], w = [];
+    for (let i = 0; i < n; i++) {
+      const dx = x[i] - gx, dy = y[i] - gy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < R) {
+        idx.push(i); ox.push(dx); oy.push(dy);
+        const t = d / R;
+        w.push(t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45 * 0.75);
+      }
+    }
+    if (!idx.length) return null;
+    return { idx: Int32Array.from(idx), ox: Float32Array.from(ox), oy: Float32Array.from(oy), w: Float32Array.from(w),
+             ax: gx - wx, ay: gy - wy, squeeze: 1 };
+  }
+
+  function find(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
+  function unite(a, b) { a = find(a); b = find(b); if (a !== b) parent[a] = b; }
+
+  // 连通分量：判断有几团面
+  function label() {
+    const n = S.n;
+    for (let i = 0; i < n; i++) parent[i] = i;
+    for (let i = 0; i < n; i++) {
+      const base = i * SC;
+      for (let s = 0; s < sCnt[i]; s++) unite(i, sTo[base + s]);
+    }
+    for (let k = 0; k < np; k++) {
+      const i = pI[k], j = pJ[k];
+      if (i < n && j < n && (x[j] - x[i]) ** 2 + (y[j] - y[i]) ** 2 < 0.36) unite(i, j);
+    }
+    rootMap.fill(-1, 0, n);
+    nC = 0;
+    for (let i = 0; i < n; i++) {
+      const r = find(i);
+      if (rootMap[r] < 0) { rootMap[r] = nC; cSize[nC] = 0; nC++; }
+      cid[i] = rootMap[r]; cSize[cid[i]]++;
+    }
+    let blobs = 0;
+    for (let c = 0; c < nC; c++) if (cSize[c] >= 30) blobs++;
+    S.blobs = blobs;
+    return blobs;
+  }
+
+  function step(ptrs, t) {
+    const n = S.n;
+    if (!n) return;
+    const W = S.W, floor = S.floor;
+
+    // 被手抓着的那团面会“粘”在案板上，便于单手拉长
+    heldC.fill(0, 0, Math.max(nC, 1));
+    for (const p of ptrs) {
+      if (!p.g) continue;
+      for (let m = 0; m < p.g.idx.length; m += 7) { const c = cid[p.g.idx[m]]; if (c >= 0 && c < nC) heldC[c] = 1; }
+    }
+    // 1) 内聚成团 + 重力
+    if (nC > 0 && P.roundK > 0) {
+      for (let c = 0; c < nC; c++) { cSX[c] = 0; cSY[c] = 0; }
+      for (let i = 0; i < n; i++) { const c = cid[i]; if (c >= 0 && c < nC) { cSX[c] += x[i]; cSY[c] += y[i]; } }
+      for (let i = 0; i < n; i++) {
+        const c = cid[i];
+        if (c < 0 || c >= nC || cSize[c] < 10) continue;
+        const dx = cSX[c] / cSize[c] - x[i], dy = cSY[c] / cSize[c] - y[i];
+        const k = P.roundK / (1 + Math.sqrt(dx * dx + dy * dy) * P.roundSat);   // 远处饱和，长条不会像橡皮筋
+        vx[i] += dx * k; vy[i] += dy * k;
+      }
+    }
+    for (let i = 0; i < n; i++) { vy[i] += P.gravity; vx[i] *= P.air; vy[i] *= P.air; ax[i] = 0; ay[i] = 0; }
+
+    // 2) 邻居
+    buildPairs();
+
+    // 3) 粘性冲量（拉伸、压缩都受阻 → 面团的“粘稠拉丝”感）
+    const sig = P.sigma, bet = P.beta, xs = P.xsph;
+    for (let k = 0; k < np; k++) {
+      const i = pI[k], j = pJ[k];
+      const dx = x[j] - x[i], dy = y[j] - y[i];
+      const r2 = dx * dx + dy * dy;
+      if (r2 < 1e-12) continue;
+      const r = Math.sqrt(r2), q = 1 - r, nx = dx / r, ny = dy / r;
+      const dvx = vx[i] - vx[j], dvy = vy[i] - vy[j];
+      const u = dvx * nx + dvy * ny;
+      let I = q * (sig * u + bet * u * Math.abs(u));
+      const lim = Math.abs(u) * 0.9;
+      if (I > lim) I = lim; else if (I < -lim) I = -lim;
+      I *= 0.5;
+      vx[i] -= I * nx; vy[i] -= I * ny; vx[j] += I * nx; vy[j] += I * ny;
+      const sx = dvx * q * xs, sy = dvy * q * xs;
+      ax[i] -= sx; ay[i] -= sy; ax[j] += sx; ay[j] += sy;
+    }
+
+    // 4) 预测位置
+    for (let i = 0; i < n; i++) {
+      vx[i] += ax[i]; vy[i] += ay[i];
+      px[i] = x[i]; py[i] = y[i];
+      x[i] += vx[i]; y[i] += vy[i];
+    }
+
+    // 5) 手指抓取（目标在两帧之间插值，保证甩出去的速度连贯）
+    for (const p of ptrs) {
+      if (!p.g) continue;
+      const g = p.g;
+      const tx = p.ox + (p.x - p.ox) * t + g.ax, ty = p.oy + (p.y - p.oy) * t + g.ay;
+      if (g.squeeze > 0.78) g.squeeze -= 0.0009;            // 捏住时手指慢慢收紧
+      const sq = g.squeeze, K = P.grabK;
+      for (let m = 0; m < g.idx.length; m++) {
+        const i = g.idx[m];
+        if (i >= n) continue;
+        const wgt = g.w[m] * K;
+        x[i] += (tx + g.ox[m] * sq - x[i]) * wgt;
+        y[i] += (ty + g.oy[m] * sq - y[i]) * wgt;
+      }
+    }
+
+    // 6) 弹簧：生成 / 塑性 / 弹性记忆 / 断裂
+    for (let k = 0; k < np; k++) {
+      const i = pI[k], j = pJ[k];
+      const dx = x[j] - x[i], dy = y[j] - y[i];
+      const r2 = dx * dx + dy * dy;
+      if (r2 < P.springMake * P.springMake) addSpring(i, j, Math.sqrt(r2));
+    }
+    strainAcc.fill(0, 0, n);
+    const kS = P.kS, yR = P.yieldR, pl = P.plastic, rec = P.recover, fade = P.fade, br = P.breakDist, crp = P.creep;
+    for (let i = 0; i < n; i++) {
+      const base = i * SC;
+      let c = sCnt[i];
+      for (let s = 0; s < c;) {
+        const id = base + s, j = sTo[id];
+        const dx = x[j] - x[i], dy = y[j] - y[i];
+        const r = Math.sqrt(dx * dx + dy * dy);
+        if (r > br || j >= n) {          // 拉断
+          c--; sTo[id] = sTo[base + c]; sL[id] = sL[base + c]; sL0[id] = sL0[base + c];
+          continue;
+        }
+        let L = sL[id], L0 = sL0[id];
+        const tol = yR * L;
+        if (r > L + tol) L += pl * (r - L - tol);
+        else if (r < L - tol) L -= pl * (L - tol - r);
+        L += (r - L) * crp;              // 缓慢蠕变：长时间受力就会流动
+        L += (L0 - L) * rec;             // 慢慢回到原长 → 回弹
+        L0 += (L - L0) * fade;           // 长时间保持的形状会被“记住”
+        sL[id] = L; sL0[id] = L0;
+        if (r > 1e-6) {
+          let D = kS * (r - L) / r * 0.5;
+          if (D > 0.2) D = 0.2; else if (D < -0.2) D = -0.2;
+          x[i] += dx * D; y[i] += dy * D; x[j] -= dx * D; y[j] -= dy * D;
+        }
+        const st = r / L0 - 1;
+        if (st > strainAcc[i]) strainAcc[i] = st;
+        if (st > strainAcc[j]) strainAcc[j] = st;
+        s++;
+      }
+      sCnt[i] = c;
+    }
+
+    // 7) 双密度松弛（不可压缩 + 表面内聚）
+    rho.fill(0, 0, n); rhoN.fill(0, 0, n);
+    for (let k = 0; k < np; k++) {
+      const i = pI[k], j = pJ[k];
+      const dx = x[j] - x[i], dy = y[j] - y[i];
+      const r2 = dx * dx + dy * dy;
+      if (r2 >= 1) { pQ[k] = 0; continue; }
+      const q = 1 - Math.sqrt(r2), q2 = q * q, q3 = q2 * q;
+      pQ[k] = q;
+      rho[i] += q2; rho[j] += q2; rhoN[i] += q3; rhoN[j] += q3;
+    }
+    const kk = P.k, kn = P.kNear, r0 = P.rho0;
+    for (let i = 0; i < n; i++) { rho[i] = kk * (rho[i] - r0); rhoN[i] = kn * rhoN[i]; }
+    for (let k = 0; k < np; k++) {
+      let q = pQ[k];
+      if (q <= 0) continue;
+      const i = pI[k], j = pJ[k];
+      const dx = x[j] - x[i], dy = y[j] - y[i];
+      const r = Math.sqrt(dx * dx + dy * dy);
+      if (r < 1e-6) { x[j] += (Math.random() - 0.5) * 0.01; y[j] += (Math.random() - 0.5) * 0.01; continue; }
+      let D = 0.5 * ((rho[i] + rho[j]) * q + (rhoN[i] + rhoN[j]) * q * q);
+      if (D > 0.12) D = 0.12; else if (D < -0.06) D = -0.06;
+      D *= 0.5 / r;
+      x[i] -= dx * D; y[i] -= dy * D; x[j] += dx * D; y[j] += dy * D;
+    }
+
+    // 8) 按压工具（手掌胶囊体）与边界
+    for (const p of ptrs) {
+      if (!p.press) continue;
+      const pr = p.press;
+      let cx = p.ox + (p.x - p.ox) * t, cy = p.oy + (p.y - p.oy) * t;
+      const maxY = floor - pr.r - 0.28;
+      if (cy > maxY) cy = maxY;
+      const mdx = cx - (pr.lx ?? cx), mdy = cy - (pr.ly ?? cy);
+      pr.lx = cx; pr.ly = cy;
+      const R = pr.r, A = pr.a, R2 = R * R;
+      for (let i = 0; i < n; i++) {
+        let qx = x[i] - cx;
+        if (qx > A) qx = A; else if (qx < -A) qx = -A;
+        const dx = x[i] - (cx + qx), dy = y[i] - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < R2) {
+          const d = Math.sqrt(d2) || 1e-4;
+          const nx = d2 > 1e-10 ? dx / d : 0, ny = d2 > 1e-10 ? dy / d : 1;
+          x[i] = cx + qx + nx * R + mdx * 0.35;
+          y[i] = cy + ny * R + mdy * 0.35;
+        }
+      }
+    }
+    const m = 0.12;
+    let impact = 0;
+    for (let i = 0; i < n; i++) {
+      if (y[i] > floor) {
+        const sp = y[i] - py[i]; if (sp > impact) impact = sp;
+        const c = cid[i], fr = (c >= 0 && c < nC && heldC[c]) ? P.floorFricHeld : P.floorFric;
+        y[i] = floor; x[i] = px[i] + (x[i] - px[i]) * (1 - fr);
+      } else if (y[i] < m) {
+        y[i] = m; x[i] = px[i] + (x[i] - px[i]) * (1 - P.wallFric);
+      }
+      if (x[i] < m) {
+        const sp = px[i] - x[i]; if (sp > impact) impact = sp;
+        x[i] = m; y[i] = py[i] + (y[i] - py[i]) * (1 - P.wallFric);
+      } else if (x[i] > W - m) {
+        const sp = x[i] - px[i]; if (sp > impact) impact = sp;
+        x[i] = W - m; y[i] = py[i] + (y[i] - py[i]) * (1 - P.wallFric);
+      }
+    }
+    if (impact > S.impact) S.impact = impact;
+
+    // 9) 速度
+    const vm = P.vmax, vm2 = vm * vm;
+    for (let i = 0; i < n; i++) {
+      if (!(x[i] === x[i]) || !(y[i] === y[i])) { x[i] = px[i]; y[i] = py[i]; }
+      let ux = x[i] - px[i], uy = y[i] - py[i];
+      const s2 = ux * ux + uy * uy;
+      if (s2 > vm2) { const f = vm / Math.sqrt(s2); ux *= f; uy *= f; }
+      vx[i] = ux; vy[i] = uy;
+    }
+  }
+
+  // 每帧给渲染用的拉伸量做平滑
+  function smoothStrain() {
+    for (let i = 0; i < S.n; i++) {
+      let s = (strainAcc[i] - 0.12) * 2.2;
+      s = s < 0 ? 0 : s > 1 ? 1 : s;
+      strain[i] += (s - strain[i]) * 0.12;
+    }
+  }
+
+  P.rho0 = latticeDensity(0.45) * 1.0;
+
+  return { S, P, x, y, vx, vy, tone, strain, sCnt, cid, cSize,
+           setBounds, addDough, clear, step, grab, label, smoothStrain, latticeDensity,
+           pairCount: () => np, clusters: () => nC };
+}
+// </SIM>
+
+/* ------------------------------------------------------------------
+   应用：输入、渲染、音效
+------------------------------------------------------------------- */
+(function () {
+  const glc = document.getElementById('gl');
+  const ov = document.getElementById('overlay');
+  const octx = ov.getContext('2d');
+  const hintEl = document.getElementById('hint');
+  const badge = document.getElementById('badge');
+  const isTouch = matchMedia('(pointer: coarse)').matches;
+  hintEl.innerHTML = isTouch
+    ? '拖动：拉长、甩出去 · 两指同时抓：捏<br>切到「按压」把它压扁 · 拉太长会断开'
+    : '按住拖动：拉长、甩出去 · 右键 / 按住 Shift：压扁<br>拉太长会断成两团，碰在一起又会揉回去';
+
+  const sim = createDoughSim();
+  const SPACING = 0.45, PER_DOUGH = 520;
+  const R_WORLD = Math.sqrt(PER_DOUGH * SPACING * SPACING * 0.866 / Math.PI);
+  let cssW = innerWidth, cssH = innerHeight, SCALE = 20, dpr = 1;
+
+  function floorFrac() { return cssH > cssW ? 0.70 : 0.75; }
+  function computeScale() {
+    const mn = Math.min(cssW, cssH);
+    const rpx = Math.min(cssH > cssW ? cssW * 0.2 : mn * 0.165, 150);
+    SCALE = Math.max(rpx, 48) / R_WORLD;
+  }
+  function applyBounds() {
+    const W = cssW / SCALE, H = cssH / SCALE;
+    sim.setBounds(W, H, H * floorFrac());
+  }
+
+  function reset() {
+    sim.clear();
+    computeScale(); applyBounds();
+    const S = sim.S;
+    sim.addDough(S.W / 2, S.floor - R_WORLD - 0.3, PER_DOUGH, SPACING);
+    for (let i = 0; i < 260; i++) { if (i % 6 === 0) sim.label(); sim.step([], 1); }
+    sim.label(); lastBlobs = sim.S.blobs; updateBadge(false);
+    sim.S.impact = 0;
+  }
+  function addOne() {
+    const S = sim.S;
+    if (S.n + PER_DOUGH > S.maxN) { flashBadge('面团太多啦'); return; }
+    const x0 = S.W * (0.3 + Math.random() * 0.4);
+    sim.addDough(x0, Math.max(R_WORLD + 0.6, S.floor * 0.28), PER_DOUGH, SPACING);
+    sim.label();
+  }
+
+  // ---------------- WebGL ----------------
+  const gl = glc.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false });
+  let R = null;
+  if (gl) R = initGL(gl); else initFallback();
+
+  function initGL(gl) {
+    const VS_QUAD = `#version 300 es
+      layout(location=0) in vec2 aC; layout(location=1) in vec4 aP;
+      uniform vec2 uWorld; uniform float uRs;
+      out vec2 vC; out vec2 vTS;
+      void main(){ vC=aC; vTS=aP.zw; vec2 w=aP.xy+aC*uRs;
+        gl_Position=vec4(w.x/uWorld.x*2.-1., 1.-w.y/uWorld.y*2., 0., 1.); }`;
+    const FS_SPLAT = `#version 300 es
+      precision highp float; in vec2 vC; in vec2 vTS; uniform float uK; uniform float uOut; out vec4 o;
+      void main(){ float d2=dot(vC,vC); if(d2>1.) discard; float g=exp(-d2*uK)*uOut;
+        o=vec4(g, g*vTS.y, g*vTS.x, g); }`;
+    const VS_FULL = `#version 300 es
+      out vec2 vUv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); vUv=p; gl_Position=vec4(p*2.-1.,0.,1.); }`;
+    const FS_BLUR = `#version 300 es
+      precision highp float; uniform sampler2D uSrc; uniform vec2 uDir; in vec2 vUv; out vec4 o;
+      void main(){ vec4 s=vec4(0.); float ws=0.;
+        for(int i=-7;i<=7;i++){ float fi=float(i); float w=exp(-fi*fi/13.5); s+=texture(uSrc,vUv+uDir*fi)*w; ws+=w; }
+        o=s/ws; }`;
+    const FS_COMP = `#version 300 es
+      precision highp float;
+      uniform sampler2D uField; uniform sampler2D uBlur;
+      uniform vec2 uWorld; uniform float uFloor; uniform float uT; uniform float uFS; uniform vec2 uFTex; uniform vec2 uBTex;
+      in vec2 vUv; out vec4 o;
+      float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+      float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+      float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+vec2(17.1,9.3); a*=.5; } return s; }
+      vec2 w2uv(vec2 w){ return vec2(w.x/uWorld.x, 1.-w.y/uWorld.y); }
+      vec4 fieldAt(vec2 uv){ return texture(uField, uv)*uFS; }
+      float blurAt(vec2 uv){ return texture(uBlur, uv).r*uFS; }
+      float hL(float v){ return 1.-exp(-max(v-uT*0.45,0.)*0.85); }
+      float hB(float v){ return 1.-exp(-v*0.55); }
+
+      vec3 background(vec2 w){
+        float back=uFloor-3.0, front=uFloor+1.5;
+        vec3 col;
+        if(w.y<back){
+          float t=clamp(w.y/back,0.,1.);
+          col=mix(vec3(0.972,0.935,0.872), vec3(0.885,0.805,0.705), t*t);
+          vec2 c=vec2(uWorld.x*0.5, back*0.42);
+          col+=vec3(0.035,0.03,0.018)*exp(-dot(w-c,w-c)/(uWorld.x*uWorld.x*0.10));
+          col*=0.99+0.025*(vn(w*2.7)-0.5)+0.03*(fbm(w*0.18)-0.5);
+          col*=1.-0.16*smoothstep(back-1.8, back, w.y);
+        } else if(w.y<front){
+          float d=(w.y-back)/(front-back);
+          float z=mix(2.4,1.0,d);
+          float warp=fbm(vec2(w.x*0.03, d*2.0))*3.0;
+          float grain=fbm(vec2(w.x*0.045+warp, d*5.5*z));
+          float rings=0.5+0.5*sin(grain*26.0+w.x*0.02);
+          vec3 wood=mix(vec3(0.835,0.655,0.455), vec3(0.735,0.545,0.345), rings*0.55+grain*0.25);
+          wood*=mix(0.90,1.04,d);
+          float cx=(w.x-uWorld.x*0.5)/(uWorld.x*0.42);
+          float dust=smoothstep(0.42,0.78,fbm(vec2(w.x*0.22, d*4.0)+3.0))*exp(-cx*cx);
+          float spk=step(0.982, hash(floor(vec2(w.x*7.0, d*40.0))));
+          wood=mix(wood, vec3(0.975,0.955,0.915), dust*0.5+spk*0.28*exp(-cx*cx));
+          col=wood*(0.86+0.14*smoothstep(0.,0.22,d));
+        } else {
+          float d=w.y-front;
+          float grain=fbm(vec2(w.x*0.04, w.y*0.5));
+          vec3 wood=mix(vec3(0.63,0.45,0.29), vec3(0.55,0.38,0.235), 0.5+0.5*sin(grain*22.0));
+          col=wood*(1.-0.38*smoothstep(0., uWorld.y-front, d));
+          col+=vec3(0.16,0.12,0.08)*exp(-d*5.0);
+          col*=1.-0.25*exp(-max(d-0.05,0.)*1.5)*smoothstep(0.,0.05,d);
+        }
+        return col;
+      }
+
+      void main(){
+        vec2 uv=vUv;
+        vec2 w=vec2(uv.x*uWorld.x, (1.-uv.y)*uWorld.y);
+        vec3 col=background(w);
+        float back=uFloor-3.0, front=uFloor+1.5;
+        // 投影
+        if(w.y<back){
+          float s=blurAt(w2uv(w-vec2(0.9,1.1)));
+          col*=1.-0.2*smoothstep(0.12,1.3,s);
+        } else if(w.y<front+0.6){
+          float dy=w.y-uFloor, sh=0.;
+          for(int k=0;k<7;k++){
+            float fk=float(k), hk=0.25+fk*fk*0.32;
+            float occ=smoothstep(0.08,1.1,blurAt(w2uv(vec2(w.x, uFloor-hk))));
+            float spread=0.42+hk*0.16;
+            sh=max(sh, occ*(1.-hk/15.)*exp(-dy*dy/(spread*spread)));
+          }
+          col*=1.-0.48*sh;
+        }
+        // 面团
+        vec4 F=fieldAt(uv);
+        float f=F.r;
+        float aa=max(fwidth(f)*0.75, 1e-4);
+        float a=smoothstep(uT-aa, uT+aa, f);
+        if(a>0.){
+          vec2 e=uFTex*1.3;
+          float fx1=fieldAt(uv+vec2(e.x,0.)).r, fx0=fieldAt(uv-vec2(e.x,0.)).r;
+          float fy1=fieldAt(uv+vec2(0.,e.y)).r, fy0=fieldAt(uv-vec2(0.,e.y)).r;
+          vec2 gL=vec2(hL(fx1)-hL(fx0), hL(fy1)-hL(fy0))/vec2(2.*e.x*uWorld.x, 2.*e.y*uWorld.y);
+          vec2 eb=uBTex;
+          float bc=blurAt(uv);
+          float bx1=blurAt(uv+vec2(eb.x,0.)), bx0=blurAt(uv-vec2(eb.x,0.));
+          float by1=blurAt(uv+vec2(0.,eb.y)), by0=blurAt(uv-vec2(0.,eb.y));
+          vec2 gB=vec2(hB(bx1)-hB(bx0), hB(by1)-hB(by0))/vec2(2.*eb.x*uWorld.x, 2.*eb.y*uWorld.y);
+          vec3 n=normalize(vec3(-(gL*0.5+gB*2.4), 1.0));
+          vec3 L=normalize(vec3(-0.5,0.66,0.58));
+          float nd=dot(n,L);
+          float diff=clamp((nd+0.42)/1.42,0.,1.);
+          vec3 cLit=vec3(0.995,0.915,0.775), cSh=vec3(0.79,0.585,0.40);
+          vec3 dc=mix(cSh, cLit, smoothstep(0.,1.,diff));
+          float inv=1./max(f,1e-3);
+          float tone=clamp(F.b*inv,0.,1.), st=clamp(F.g*inv,0.,1.);
+          dc*=0.955+0.075*tone;
+          float flour=smoothstep(0.66,0.92,tone)*smoothstep(-0.1,0.7,n.y)*0.38;
+          dc=mix(dc, vec3(1.,0.988,0.962), flour);
+          float thick=1.-exp(-(f-uT)*0.9);
+          dc=mix(dc*vec3(0.97,0.84,0.70), dc, smoothstep(0.,0.55,thick));
+          dc=mix(dc, dc*1.035+vec3(0.025,0.018,0.0), st);
+          float ao=1.-0.16*smoothstep(0.25,1.6,bc-f);
+          dc*=ao;
+          vec3 Hh=normalize(L+vec3(0.,0.,1.));
+          dc+=vec3(1.,0.97,0.9)*pow(max(dot(n,Hh),0.),28.)*(0.09+0.14*st);
+          col=mix(col, dc, a);
+        }
+        // 轻微暗角
+        vec2 q=uv-0.5; col*=1.-0.18*dot(q,q);
+        o=vec4(col,1.);
+      }`;
+
+    function sh(type, src) {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    }
+    function prog(vs, fs) {
+      const p = gl.createProgram();
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      const u = {}; const nu = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < nu; i++) { const inf = gl.getActiveUniform(p, i); u[inf.name] = gl.getUniformLocation(p, inf.name); }
+      return { p, u };
+    }
+    const pSplat = prog(VS_QUAD, FS_SPLAT), pBlur = prog(VS_FULL, FS_BLUR), pComp = prog(VS_FULL, FS_COMP);
+
+    const hasF = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+    let useHalf = hasF;
+    function target(w, h) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      const make = (half) => half
+        ? gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null)
+        : gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      make(useHalf);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      if (useHalf && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        useHalf = false; make(false);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { tex, fbo, w, h };
+    }
+
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const qb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, qb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const ib = gl.createBuffer();
+    const inst = new Float32Array(sim.S.maxN * 4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
+    const emptyVao = gl.createVertexArray();
+
+    let field = null, blurA = null, blurB = null;
+    function resize() {
+      const fs = dpr >= 2 ? 0.5 : 0.75;
+      const fw = Math.max(16, Math.round(glc.width * fs)), fh = Math.max(16, Math.round(glc.height * fs));
+      const bw = Math.max(8, Math.round(cssW / 7)), bh = Math.max(8, Math.round(cssH / 7));
+      for (const t of [field, blurA, blurB]) if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
+      field = target(fw, fh); blurA = target(bw, bh); blurB = target(bw, bh);
+    }
+
+    const SIGMA = 0.42, RS = 1.3;
+    function draw() {
+      const S = sim.S, n = S.n;
+      for (let i = 0; i < n; i++) {
+        const o = i * 4;
+        inst[o] = sim.x[i]; inst[o + 1] = sim.y[i]; inst[o + 2] = sim.tone[i]; inst[o + 3] = sim.strain[i];
+      }
+      const outScale = useHalf ? 1 : 0.25, FS = useHalf ? 1 : 4;
+      // 1. 粒子 → 标量场
+      gl.bindFramebuffer(gl.FRAMEBUFFER, field.fbo);
+      gl.viewport(0, 0, field.w, field.h);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(pSplat.p);
+      gl.uniform2f(pSplat.u.uWorld, S.W, S.H);
+      gl.uniform1f(pSplat.u.uRs, RS);
+      gl.uniform1f(pSplat.u.uK, (RS / SIGMA) ** 2);
+      gl.uniform1f(pSplat.u.uOut, outScale);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, ib);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, n * 4);
+      if (n) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(emptyVao);
+      // 2. 模糊（体积感与投影用）
+      gl.useProgram(pBlur.p);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(pBlur.u.uSrc, 0);
+      const stepW = 0.42; // 世界单位
+      gl.bindFramebuffer(gl.FRAMEBUFFER, blurA.fbo); gl.viewport(0, 0, blurA.w, blurA.h);
+      gl.bindTexture(gl.TEXTURE_2D, field.tex);
+      gl.uniform2f(pBlur.u.uDir, stepW / S.W, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, blurB.fbo);
+      gl.bindTexture(gl.TEXTURE_2D, blurA.tex);
+      gl.uniform2f(pBlur.u.uDir, 0, stepW / S.H);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // 3. 合成
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, glc.width, glc.height);
+      gl.useProgram(pComp.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, field.tex); gl.uniform1i(pComp.u.uField, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, blurB.tex); gl.uniform1i(pComp.u.uBlur, 1);
+      gl.uniform2f(pComp.u.uWorld, S.W, S.H);
+      gl.uniform1f(pComp.u.uFloor, S.floor);
+      gl.uniform1f(pComp.u.uT, 0.8);
+      gl.uniform1f(pComp.u.uFS, FS);
+      gl.uniform2f(pComp.u.uFTex, 1 / field.w, 1 / field.h);
+      gl.uniform2f(pComp.u.uBTex, 1 / blurB.w, 1 / blurB.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    return { resize, draw };
+  }
+
+  // 没有 WebGL2 时的简易 2D 渲染
+  function initFallback() {
+    const c2 = glc.getContext('2d');
+    R = {
+      resize() {},
+      draw() {
+        const S = sim.S, s = SCALE * dpr;
+        c2.fillStyle = '#f3ead9'; c2.fillRect(0, 0, glc.width, glc.height);
+        c2.fillStyle = '#c99c6b'; c2.fillRect(0, S.floor * s, glc.width, glc.height);
+        c2.fillStyle = '#f6dfba';
+        c2.beginPath();
+        for (let i = 0; i < S.n; i++) { c2.moveTo(sim.x[i] * s + 0.4 * s, sim.y[i] * s); c2.arc(sim.x[i] * s, sim.y[i] * s, 0.4 * s, 0, 6.2832); }
+        c2.fill();
+      }
+    };
+  }
+
+  function onResize() {
+    cssW = innerWidth; cssH = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+    glc.width = Math.round(cssW * dpr); glc.height = Math.round(cssH * dpr);
+    ov.width = glc.width; ov.height = glc.height;
+    applyBounds();
+    const S = sim.S;
+    for (let i = 0; i < S.n; i++) {
+      if (sim.x[i] > S.W - 0.2) sim.x[i] = S.W - 0.2;
+      if (sim.y[i] > S.floor) sim.y[i] = S.floor;
+    }
+    R && R.resize();
+  }
+  addEventListener('resize', onResize);
+  onResize();
+
+  // ---------------- 音效（WebAudio 现场合成，无外部文件） ----------------
+  let ac = null, soundOn = true, lastSplat = 0, noiseBuf = null;
+  function ensureAudio() {
+    if (ac || !soundOn) { if (ac && ac.state === 'suspended') ac.resume(); return; }
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      let b = 0;
+      for (let i = 0; i < d.length; i++) { b = b * 0.6 + (Math.random() * 2 - 1) * 0.4; d[i] = b; }
+    } catch (e) { ac = null; }
+  }
+  function squish(vol, f0, f1, dur) {
+    if (!ac || !soundOn) return;
+    const t = ac.currentTime;
+    const src = ac.createBufferSource(); src.buffer = noiseBuf;
+    const flt = ac.createBiquadFilter(); flt.type = 'lowpass'; flt.Q.value = 4;
+    flt.frequency.setValueAtTime(f0, t); flt.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(flt); flt.connect(g); g.connect(ac.destination);
+    src.start(t, Math.random() * 0.3); src.stop(t + dur + 0.05);
+  }
+  function tone(vol, f0, f1, dur) {
+    if (!ac || !soundOn) return;
+    const t = ac.currentTime;
+    const o = ac.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+  }
+  const buzz = (ms) => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
+
+  // ---------------- 输入 ----------------
+  let mode = 'grab', shift = false, hover = null, interacted = false;
+  const ptrs = new Map();
+  const toWorld = (e) => { const r = glc.getBoundingClientRect(); return [(e.clientX - r.left) / SCALE, (e.clientY - r.top) / SCALE]; };
+
+  glc.addEventListener('contextmenu', (e) => e.preventDefault());
+  glc.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { glc.setPointerCapture(e.pointerId); } catch (_) {}
+    ensureAudio();
+    if (!interacted) { interacted = true; setTimeout(() => (hintEl.style.opacity = 0.0), 6000); }
+    const [wx, wy] = toWorld(e);
+    const p = { id: e.pointerId, x: wx, y: wy, ox: wx, oy: wy, g: null, press: null, type: e.pointerType };
+    const wantPress = e.button === 2 || shift || mode === 'press';
+    if (wantPress) {
+      p.press = { r: 0.95, a: isTouch ? 1.2 : 1.6 };
+    } else {
+      const R = isTouch ? 2.25 : 2.05;
+      p.g = sim.grab(wx, wy, R);
+      if (p.g) squish(0.11, 900, 260, 0.14);
+      else p.press = { r: 0.7, a: 0 };     // 没抓到面：当手指戳
+    }
+    ptrs.set(e.pointerId, p);
+  });
+  glc.addEventListener('pointermove', (e) => {
+    const [wx, wy] = toWorld(e);
+    if (e.pointerType === 'mouse') hover = [wx, wy];
+    const p = ptrs.get(e.pointerId);
+    if (p) {
+      const S = sim.S;
+      p.x = Math.min(Math.max(wx, -2), S.W + 2);
+      p.y = Math.min(Math.max(wy, -2), S.H + 2);
+    }
+  });
+  const up = (e) => {
+    const p = ptrs.get(e.pointerId);
+    if (p) { ptrs.delete(e.pointerId); }
+  };
+  glc.addEventListener('pointerup', up);
+  glc.addEventListener('pointercancel', up);
+  glc.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hover = null; });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Shift') shift = true;
+    if (e.key === 'r' || e.key === 'R') reset();
+    if (e.key === ' ') { mode = mode === 'grab' ? 'press' : 'grab'; syncButtons(); }
+  });
+  addEventListener('keyup', (e) => { if (e.key === 'Shift') shift = false; });
+  addEventListener('blur', () => { shift = false; ptrs.clear(); });
+
+  const bGrab = document.getElementById('bGrab'), bPress = document.getElementById('bPress');
+  function syncButtons() { bGrab.classList.toggle('on', mode === 'grab'); bPress.classList.toggle('on', mode === 'press'); }
+  bGrab.onclick = () => { mode = 'grab'; syncButtons(); };
+  bPress.onclick = () => { mode = 'press'; syncButtons(); };
+  document.getElementById('bAdd').onclick = () => { ensureAudio(); addOne(); };
+  document.getElementById('bReset').onclick = () => { ensureAudio(); reset(); };
+  const bSound = document.getElementById('bSound');
+  bSound.onclick = () => { soundOn = !soundOn; bSound.textContent = soundOn ? '🔊' : '🔈'; if (soundOn) ensureAudio(); };
+  for (const b of document.querySelectorAll('#bar button')) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+  // ---------------- 团数提示 ----------------
+  let lastBlobs = 1, badgeTimer = 0;
+  function updateBadge(bump) {
+    badge.textContent = '面团 × ' + sim.S.blobs;
+    if (bump) { badge.classList.add('bump'); clearTimeout(badgeTimer); badgeTimer = setTimeout(() => badge.classList.remove('bump'), 260); }
+  }
+  function flashBadge(t) { badge.textContent = t; badge.classList.add('bump'); setTimeout(() => { badge.classList.remove('bump'); updateBadge(false); }, 1200); }
+
+  // ---------------- 覆盖层：手指 / 手掌示意 ----------------
+  function drawOverlay() {
+    const s = SCALE * dpr;
+    octx.clearRect(0, 0, ov.width, ov.height);
+    const S = sim.S;
+    for (const p of ptrs.values()) {
+      if (p.press) {
+        const pr = p.press;
+        const cx = (pr.lx ?? p.x) * s, cy = (pr.ly ?? Math.min(p.y, S.floor - pr.r - 0.28)) * s;
+        const r = pr.r * s, a = pr.a * s;
+        octx.save();
+        octx.shadowColor = 'rgba(80,50,20,0.25)'; octx.shadowBlur = 14 * dpr; octx.shadowOffsetY = 4 * dpr;
+        octx.fillStyle = pr.a > 0 ? 'rgba(236,190,160,0.55)' : 'rgba(236,190,160,0.45)';
+        octx.strokeStyle = 'rgba(150,95,60,0.35)'; octx.lineWidth = 1.5 * dpr;
+        octx.beginPath();
+        octx.moveTo(cx - a, cy - r); octx.lineTo(cx + a, cy - r);
+        octx.arc(cx + a, cy, r, -Math.PI / 2, Math.PI / 2); octx.lineTo(cx - a, cy + r);
+        octx.arc(cx - a, cy, r, Math.PI / 2, Math.PI * 1.5);
+        octx.fill(); octx.shadowColor = 'transparent'; octx.stroke();
+        octx.restore();
+      } else if (p.g) {
+        const cx = (p.x + p.g.ax) * s, cy = (p.y + p.g.ay) * s;
+        const g = octx.createRadialGradient(cx, cy, 0, cx, cy, 0.9 * s);
+        g.addColorStop(0, 'rgba(150,95,55,0.20)'); g.addColorStop(1, 'rgba(150,95,55,0)');
+        octx.fillStyle = g; octx.beginPath(); octx.arc(cx, cy, 0.9 * s, 0, 6.2832); octx.fill();
+      }
+    }
+    if (hover && !ptrs.size) {
+      const pressMode = shift || mode === 'press';
+      octx.strokeStyle = 'rgba(120,80,45,0.35)'; octx.lineWidth = 1.5 * dpr;
+      octx.beginPath();
+      if (pressMode) {
+        const r = 0.95 * s, a = 1.6 * s, cx = hover[0] * s, cy = hover[1] * s;
+        octx.moveTo(cx - a, cy - r); octx.lineTo(cx + a, cy - r);
+        octx.arc(cx + a, cy, r, -Math.PI / 2, Math.PI / 2); octx.lineTo(cx - a, cy + r);
+        octx.arc(cx - a, cy, r, Math.PI / 2, Math.PI * 1.5);
+      } else octx.arc(hover[0] * s, hover[1] * s, 0.55 * s, 0, 6.2832);
+      octx.stroke();
+    }
+  }
+
+  // ---------------- 主循环 ----------------
+  const SUBSTEP_HZ = 240;
+  let last = performance.now(), acc = 0, frameNo = 0;
+  function frame(now) {
+    let dt = (now - last) / 1000; last = now;
+    if (dt > 0.05) dt = 0.05;
+    acc += dt * SUBSTEP_HZ;
+    let steps = Math.floor(acc);
+    acc -= steps;
+    if (steps > 10) steps = 10;
+    const list = [...ptrs.values()];
+    for (let s = 0; s < steps; s++) {
+      if (s % 3 === 0) sim.label();
+      sim.step(list, (s + 1) / steps);
+    }
+    for (const p of list) { p.ox = p.x; p.oy = p.y; }
+    sim.smoothStrain();
+    if (++frameNo % 4 === 0) {
+      sim.label();
+      const b = sim.S.blobs;
+      if (b !== lastBlobs) {
+        if (b > lastBlobs) { tone(0.16, 520, 140, 0.16); squish(0.08, 1800, 300, 0.12); buzz(18); }
+        else { tone(0.12, 150, 230, 0.12); squish(0.1, 500, 200, 0.2); buzz(10); }
+        lastBlobs = b; updateBadge(true);
+      }
+    }
+    const imp = sim.S.impact; sim.S.impact = 0;
+    if (imp > 0.06 && now - lastSplat > 140) {
+      lastSplat = now;
+      squish(Math.min(0.42, imp * 0.9), 380 + imp * 900, 120, 0.22);
+      if (imp > 0.15) buzz(12);
+    }
+    R.draw();
+    drawOverlay();
+    requestAnimationFrame(frame);
+  }
+  reset();
+  requestAnimationFrame(frame);
+  window.__dough = { sim, ptrs, get scale() { return SCALE; } };
+})();
+</script>
+</body>
+</html>
