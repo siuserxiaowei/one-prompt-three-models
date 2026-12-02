@@ -4,6 +4,8 @@
 
 这个仓库放的是三期的**原始产物**（模型交出来的 `index.html`，一字未改）、**提示词**和**测试脚本**。每个页面双击就能在浏览器里打开。
 
+**在线试玩**：<https://siuserxiaowei.github.io/one-prompt-three-models/>（每个页面的地址见下表）
+
 | 期 | 题目 | 参赛模型 | 视频 |
 |---|---|---|---|
 | [01 · 3D 圣诞贺卡](01-xmas-card/) | 亲手拆火漆、开信封、翻页，烫金字跟着鼠标反光，拆开有音乐 | Astra / Opus / Neon | [BV12ckiziE7D](https://www.bilibili.com/video/BV12ckiziE7D) |
@@ -11,6 +13,14 @@
 | [03 · 能上手捏的面团](03-dough/) | 能捏扁、拉断、甩出去、揉回一团的物理网页 | Astra / Neon / Opus | [BV1JYkvzdEsz](https://www.bilibili.com/video/BV1JYkvzdEsz) |
 
 ![](01-xmas-card/cover.jpg)
+
+## 在线试玩
+
+| 期 | GPT-6.2 Astra | Claude Opus 5.5 | Gemini 4 Neon |
+|---|---|---|---|
+| 01 贺卡 | [打开](https://siuserxiaowei.github.io/one-prompt-three-models/01-xmas-card/astra/) | [打开](https://siuserxiaowei.github.io/one-prompt-three-models/01-xmas-card/opus/) | [打开](https://siuserxiaowei.github.io/one-prompt-three-models/01-xmas-card/neon/) |
+| 02 山城 | [打开](https://siuserxiaowei.github.io/one-prompt-three-models/02-rain-city/astra/) | — | [打开](https://siuserxiaowei.github.io/one-prompt-three-models/02-rain-city/neon/) |
+| 03 面团 | [打开](https://siuserxiaowei.github.io/one-prompt-three-models/03-dough/astra/) | [打开](https://siuserxiaowei.github.io/one-prompt-three-models/03-dough/opus/) | [打开](https://siuserxiaowei.github.io/one-prompt-three-models/03-dough/neon/) |
 
 ## 结果速览
 
@@ -57,6 +67,7 @@ node harness/03-dough/fps_play.mjs 03-dough/astra/index.html harness/03-dough/pl
 02-rain-city/   PROMPT.txt  neon/  astra/  README.md
 03-dough/       PROMPT.txt  astra/  neon/  opus/  opus-run1-interrupted/  README.md
 harness/        各期的录屏、操作、帧率、手机触屏脚本 + run_one.sh
+docs/img/       文章和 README 用的截图
 ```
 
 模型运行日志（`run.log`）没有放进来，里面有本机路径和会话信息。
